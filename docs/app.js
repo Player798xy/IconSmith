@@ -234,8 +234,33 @@
   }
 
   function initScreenshotLightbox() {
+    const gallery = document.getElementById('shot-gallery');
+    const galleryPrev = document.getElementById('gallery-prev');
+    const galleryNext = document.getElementById('gallery-next');
     const cards = Array.from(document.querySelectorAll('.shot-card'));
     const lightbox = document.getElementById('shot-lightbox');
+
+    if (gallery && (galleryPrev || galleryNext)) {
+      const updateNavButtons = () => {
+        const maxScroll = Math.max(0, gallery.scrollWidth - gallery.clientWidth);
+        if (galleryPrev) galleryPrev.disabled = gallery.scrollLeft <= 4;
+        if (galleryNext) galleryNext.disabled = gallery.scrollLeft >= maxScroll - 4;
+      };
+
+      const scrollStep = (dir) => {
+        const firstCard = cards[0];
+        const cardWidth = firstCard ? firstCard.getBoundingClientRect().width + 18 : 300;
+        const multiplier = window.innerWidth > 980 ? 2 : 1;
+        gallery.scrollBy({ left: dir * cardWidth * multiplier, behavior: 'smooth' });
+      };
+
+      if (galleryPrev) galleryPrev.addEventListener('click', () => scrollStep(-1));
+      if (galleryNext) galleryNext.addEventListener('click', () => scrollStep(1));
+      gallery.addEventListener('scroll', updateNavButtons, { passive: true });
+      window.addEventListener('resize', updateNavButtons, { passive: true });
+      updateNavButtons();
+    }
+
     if (cards.length === 0 || !lightbox) return;
 
     const imgEl = document.getElementById('lightbox-img');

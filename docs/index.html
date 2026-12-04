@@ -68,21 +68,51 @@
 
           <div class="stage-header">
             <span class="stage-caption">Captured on Galaxy S25 Edge</span>
-            <span class="mono-tag">v1.4.0 &middot; Click any screen to expand</span>
+            <div class="stage-header-actions">
+              <span class="mono-tag">6 screens &middot; Scroll or click to zoom</span>
+              <div class="gallery-nav" aria-label="Scroll screenshots">
+                <button type="button" id="gallery-prev" class="gallery-nav-btn" aria-label="Scroll screenshots left" disabled>
+                  <svg viewBox="0 0 20 20" width="16" height="16" fill="none"><path d="M12.5 5L7.5 10l5 5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </button>
+                <button type="button" id="gallery-next" class="gallery-nav-btn" aria-label="Scroll screenshots right">
+                  <svg viewBox="0 0 20 20" width="16" height="16" fill="none"><path d="M7.5 5l5 5-5 5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </button>
+              </div>
+            </div>
           </div>
 
-          <div id="shot-gallery" class="shot-gallery">
-            <button type="button" class="shot-card" data-shot-index="0" data-shot-src="assets/screenshots/shot-library.webp" data-shot-title="Icon Library" data-shot-sub="263 installed apps rendered in Classic monochrome">
+          <div id="shot-gallery" class="shot-gallery" tabindex="0" aria-label="IconSmith phone screenshots carousel">
+            <button type="button" class="shot-card" data-shot-index="0" data-shot-src="assets/screenshots/shot-library.webp" data-shot-title="Classic Library" data-shot-sub="263 installed apps unified in Classic monochrome">
               <div class="shot-frame">
-                <img src="assets/screenshots/shot-library.webp" alt="IconSmith Icon Library showing 263 installed apps unified in Classic monochrome" width="1080" height="2224" loading="eager" decoding="async">
+                <img src="assets/screenshots/shot-library.webp" alt="IconSmith Classic Library showing installed apps unified in monochrome" width="1080" height="2224" loading="eager" decoding="async">
               </div>
               <div class="shot-meta">
-                <span class="shot-title">Icon Library</span>
+                <span class="shot-title">Classic Library</span>
                 <span class="shot-sub">263 apps unified</span>
               </div>
             </button>
 
-            <button type="button" class="shot-card" data-shot-index="1" data-shot-src="assets/screenshots/shot-compare.webp" data-shot-title="Compare Mode" data-shot-sub="Instant original vs rendered preview across every app">
+            <button type="button" class="shot-card" data-shot-index="1" data-shot-src="assets/screenshots/shot-dotmatrix.webp" data-shot-title="Dot Matrix" data-shot-sub="Same installed apps rendered cleanly across a circular dot grid">
+              <div class="shot-frame">
+                <img src="assets/screenshots/shot-dotmatrix.webp" alt="IconSmith Dot Matrix grid rendering installed apps in a circular dot matrix" width="1080" height="2224" loading="eager" decoding="async">
+              </div>
+              <div class="shot-meta">
+                <span class="shot-title">Dot Matrix</span>
+                <span class="shot-sub">Circular dot grid</span>
+              </div>
+            </button>
+
+            <button type="button" class="shot-card" data-shot-index="2" data-shot-src="assets/screenshots/shot-glyphline.webp" data-shot-title="Glyph Line" data-shot-sub="Wireframe SDF outlines preserving crisp icon geometry">
+              <div class="shot-frame">
+                <img src="assets/screenshots/shot-glyphline.webp" alt="IconSmith Glyph Line mode showing wireframe outline icons across all apps" width="1080" height="2224" loading="eager" decoding="async">
+              </div>
+              <div class="shot-meta">
+                <span class="shot-title">Glyph Line</span>
+                <span class="shot-sub">Crisp SDF outlines</span>
+              </div>
+            </button>
+
+            <button type="button" class="shot-card" data-shot-index="3" data-shot-src="assets/screenshots/shot-compare.webp" data-shot-title="Compare Mode" data-shot-sub="Instant original vs rendered preview across every app">
               <div class="shot-frame">
                 <img src="assets/screenshots/shot-compare.webp" alt="IconSmith Compare mode showing original icon badges beside rendered monochrome icons" width="1080" height="2224" loading="eager" decoding="async">
               </div>
@@ -92,9 +122,9 @@
               </div>
             </button>
 
-            <button type="button" class="shot-card" data-shot-index="2" data-shot-src="assets/screenshots/shot-studio.webp" data-shot-title="Style Studio" data-shot-sub="Classic, Dot Matrix, Glyph Line, custom RGB picker, and 3D depth">
+            <button type="button" class="shot-card" data-shot-index="4" data-shot-src="assets/screenshots/shot-studio.webp" data-shot-title="Style Studio" data-shot-sub="Classic, Dot Matrix, Glyph Line, custom RGB picker, and 3D depth">
               <div class="shot-frame">
-                <img src="assets/screenshots/shot-studio.webp" alt="IconSmith Style Studio with Classic, Dot Matrix, Glyph Line, swatches, and 3D depth controls" width="1080" height="2224" loading="eager" decoding="async">
+                <img src="assets/screenshots/shot-studio.webp" alt="IconSmith Style Studio with Classic, Dot Matrix, Glyph Line, swatches, and 3D depth controls" width="1080" height="2224" loading="lazy" decoding="async">
               </div>
               <div class="shot-meta">
                 <span class="shot-title">Style Studio</span>
@@ -102,9 +132,9 @@
               </div>
             </button>
 
-            <button type="button" class="shot-card" data-shot-index="3" data-shot-src="assets/screenshots/shot-inspector.webp" data-shot-title="App Inspector" data-shot-sub="Per-app Glyph Line and color override on Spotify with PNG export">
+            <button type="button" class="shot-card" data-shot-index="5" data-shot-src="assets/screenshots/shot-inspector.webp" data-shot-title="App Inspector" data-shot-sub="Per-app Glyph Line and color override on Spotify with PNG export">
               <div class="shot-frame">
-                <img src="assets/screenshots/shot-inspector.webp" alt="IconSmith App Inspector customizing Spotify with Glyph Line, red background, Save PNG, and Pin icon" width="1080" height="2224" loading="eager" decoding="async">
+                <img src="assets/screenshots/shot-inspector.webp" alt="IconSmith App Inspector customizing Spotify with Glyph Line, red background, Save PNG, and Pin icon" width="1080" height="2224" loading="lazy" decoding="async">
               </div>
               <div class="shot-meta">
                 <span class="shot-title">App Inspector</span>
@@ -213,11 +243,18 @@
 
         <div class="inspector-split">
           <div class="editorial-card inspector-card">
+            <div class="demo-banner" role="note">
+              <span class="demo-pill mono-tag">WEB DEMO</span>
+              <p>
+                Simplified browser demo using pre-rendered sample icons &mdash; on your phone, IconSmith runs live at full resolution on real installed apps and looks noticeably better.
+              </p>
+            </div>
+
             <div class="inspector-block">
               <span class="control-label">Select App</span>
               <div id="inspector-app-select" class="pill-row" role="group" aria-label="Select app to inspect">
-                <button type="button" class="pill-btn" data-inspector-icon="camera" aria-pressed="false">Camera</button>
                 <button type="button" class="pill-btn is-active" data-inspector-icon="music" aria-pressed="true">Music</button>
+                <button type="button" class="pill-btn" data-inspector-icon="camera" aria-pressed="false">Camera</button>
                 <button type="button" class="pill-btn" data-inspector-icon="compass" aria-pressed="false">Compass</button>
                 <button type="button" class="pill-btn" data-inspector-icon="calendar" aria-pressed="false">Calendar</button>
                 <button type="button" class="pill-btn" data-inspector-icon="messages" aria-pressed="false">Messages</button>
@@ -344,7 +381,7 @@
             </div>
 
             <p class="inspector-footnote">
-              Interactive preview backed by pre-rendered v1.4.0 engine output. Fine sliders (Icon size, Glyph size, Contrast, Invert) and custom RGB picker run live on-device.
+              Demo preview only: these sample sprites omit live adaptive vector extraction, custom RGB picking, and fine sliders (Icon size, Glyph size, Contrast, Invert) — real on-device output is sharper and more accurate.
             </p>
           </div>
 

@@ -320,6 +320,7 @@ input {
 
 .stage-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -335,13 +336,60 @@ input {
   letter-spacing: -0.01em;
 }
 
+.stage-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.gallery-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.gallery-nav-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 1px solid var(--border-hairline);
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background-color 0.16s ease, opacity 0.16s ease;
+}
+
+.gallery-nav-btn:hover:not(:disabled) {
+  border-color: var(--border-hover);
+  background-color: var(--surface-elevated);
+}
+
+.gallery-nav-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
 .shot-gallery {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  display: flex;
   gap: 18px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scroll-behavior: smooth;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  padding-bottom: 4px;
+}
+
+.shot-gallery::-webkit-scrollbar {
+  display: none;
 }
 
 .shot-card {
+  flex: 0 0 calc((100% - 54px) / 4);
+  scroll-snap-align: start;
   display: flex;
   flex-direction: column;
   align-items: stretch;
@@ -1088,6 +1136,29 @@ input:focus-visible + .studio-switch {
   color: var(--text-muted);
 }
 
+.demo-banner {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background-color: rgba(215, 25, 33, 0.08);
+  border: 1px solid rgba(215, 25, 33, 0.28);
+}
+
+.demo-pill {
+  color: #ff6b72;
+  font-weight: 600;
+}
+
+.demo-banner p {
+  margin: 0;
+  font-size: 0.82rem;
+  line-height: 1.48;
+  color: var(--text-secondary);
+}
+
 .inspector-right-col {
   display: flex;
   flex-direction: column;
@@ -1366,9 +1437,8 @@ input:focus-visible + .studio-switch {
 
 /* Responsive */
 @media (max-width: 980px) {
-  .shot-gallery {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 16px;
+  .shot-card {
+    flex: 0 0 calc((100% - 16px) / 2.25);
   }
 
   .styles-grid {
@@ -1404,11 +1474,11 @@ input:focus-visible + .studio-switch {
   }
 
   .shot-gallery {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 12px;
   }
 
   .shot-card {
+    flex: 0 0 72%;
     padding: 8px;
     border-radius: 18px;
   }
@@ -1418,9 +1488,12 @@ input:focus-visible + .studio-switch {
   }
 
   .stage-header {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 6px;
+    gap: 8px;
+  }
+
+  .stage-header-actions {
+    width: 100%;
+    justify-content: space-between;
   }
 
   .launcher-steps {
