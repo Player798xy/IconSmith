@@ -233,85 +233,83 @@
     });
   }
 
-  function initHeroStage() {
-    const heroGrid = document.getElementById('hero-grid');
-    if (!heroGrid) return;
+  function initScreenshotLightbox() {
+    const cards = Array.from(document.querySelectorAll('.shot-card'));
+    const lightbox = document.getElementById('shot-lightbox');
+    if (cards.length === 0 || !lightbox) return;
 
-    const styledSprites = Array.from(heroGrid.querySelectorAll('.icon-sprite-styled'));
-    const swapBtn = document.getElementById('hero-swap-colors');
+    const imgEl = document.getElementById('lightbox-img');
+    const titleEl = document.getElementById('lightbox-title');
+    const subEl = document.getElementById('lightbox-sub');
+    const counterEl = document.getElementById('lightbox-counter');
+    const prevBtn = document.getElementById('lightbox-prev');
+    const nextBtn = document.getElementById('lightbox-next');
+    const closeBtn = document.getElementById('lightbox-close');
 
-    const heroState = {
-      mode: 'classic',
-      shape: 'circle',
-      palette: 'black',
-      swapped: false,
-    };
+    let currentIndex = 0;
+    let lastTrigger = null;
 
-    let renderToken = 0;
-
-    function buildHeroUrl(state) {
-      const swapSuffix = state.swapped ? '_swap' : '';
-      return `${RENDERS_DIR}/hero_${state.mode}_${state.shape}_${state.palette}${swapSuffix}.png`;
+    function showIndex(idx) {
+      const len = cards.length;
+      currentIndex = ((idx % len) + len) % len;
+      const card = cards[currentIndex];
+      const src = card.getAttribute('data-shot-src') || '';
+      const title = card.getAttribute('data-shot-title') || '';
+      const sub = card.getAttribute('data-shot-sub') || '';
+      const cardImg = card.querySelector('img');
+      if (imgEl) {
+        imgEl.src = src;
+        imgEl.alt = cardImg ? cardImg.alt : title;
+      }
+      if (titleEl) titleEl.textContent = title;
+      if (subEl) subEl.textContent = sub;
+      if (counterEl) counterEl.textContent = `${currentIndex + 1} / ${len}`;
     }
 
-    function renderHero() {
-      const url = buildHeroUrl(heroState);
-      applySpriteStrip(
-        styledSprites,
-        url,
-        () => renderToken,
-        () => ++renderToken
-      );
+    function openAt(idx, trigger) {
+      lastTrigger = trigger || null;
+      showIndex(idx);
+      lightbox.hidden = false;
+      document.body.style.overflow = 'hidden';
+      if (closeBtn) closeBtn.focus();
     }
 
-    const modeButtons = Array.from(document.querySelectorAll('[data-hero-mode]'));
-    modeButtons.forEach((btn) => {
-      const mode = btn.getAttribute('data-hero-mode');
-      bindPreloadOnIntent(btn, () => mode && buildHeroUrl({ ...heroState, mode }));
-      btn.addEventListener('click', () => {
-        if (!mode || heroState.mode === mode) return;
-        heroState.mode = mode;
-        setButtonGroupState(modeButtons, mode, 'data-hero-mode');
-        renderHero();
-      });
-    });
-
-    const shapeButtons = Array.from(document.querySelectorAll('[data-hero-shape]'));
-    shapeButtons.forEach((btn) => {
-      const shape = btn.getAttribute('data-hero-shape');
-      bindPreloadOnIntent(btn, () => shape && buildHeroUrl({ ...heroState, shape }));
-      btn.addEventListener('click', () => {
-        if (!shape || heroState.shape === shape) return;
-        heroState.shape = shape;
-        setButtonGroupState(shapeButtons, shape, 'data-hero-shape');
-        renderHero();
-      });
-    });
-
-    const paletteButtons = Array.from(document.querySelectorAll('[data-hero-palette]'));
-    paletteButtons.forEach((btn) => {
-      const palette = btn.getAttribute('data-hero-palette');
-      bindPreloadOnIntent(btn, () => palette && buildHeroUrl({ ...heroState, palette }));
-      btn.addEventListener('click', () => {
-        if (!palette || heroState.palette === palette) return;
-        heroState.palette = palette;
-        setButtonGroupState(paletteButtons, palette, 'data-hero-palette');
-        renderHero();
-      });
-    });
-
-    if (swapBtn) {
-      bindPreloadOnIntent(swapBtn, () => buildHeroUrl({ ...heroState, swapped: !heroState.swapped }));
-      swapBtn.addEventListener('click', () => {
-        heroState.swapped = !heroState.swapped;
-        swapBtn.classList.toggle('is-active', heroState.swapped);
-        swapBtn.setAttribute('aria-pressed', heroState.swapped ? 'true' : 'false');
-        renderHero();
-      });
+    function closeLightbox() {
+      if (lightbox.hidden) return;
+      lightbox.hidden = true;
+      document.body.style.overflow = '';
+      if (lastTrigger && typeof lastTrigger.focus === 'function') {
+        lastTrigger.focus();
+      }
     }
 
-    preloadStrip(`${RENDERS_DIR}/orig.png`);
-    preloadStrip(buildHeroUrl(heroState));
+    cards.forEach((card, idx) => {
+      card.addEventListener('click', () => openAt(idx, card));
+    });
+
+    if (prevBtn) prevBtn.addEventListener('click', () => showIndex(currentIndex - 1));
+    if (nextBtn) nextBtn.addEventListener('click', () => showIndex(currentIndex + 1));
+    if (closeBtn) closeBtn.addEventListener('click', closeLightbox);
+
+    lightbox.addEventListener('click', (event) => {
+      if (event.target === lightbox) {
+        closeLightbox();
+      }
+    });
+
+    document.addEventListener('keydown', (event) => {
+      if (lightbox.hidden) return;
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        closeLightbox();
+      } else if (event.key === 'ArrowLeft') {
+        event.preventDefault();
+        showIndex(currentIndex - 1);
+      } else if (event.key === 'ArrowRight') {
+        event.preventDefault();
+        showIndex(currentIndex + 1);
+      }
+    });
   }
 
   function initSpecimens() {
@@ -854,7 +852,7 @@
     initScrollReveal();
     initLauncherGuide();
     initOptionalMediaSlots();
-    initHeroStage();
+    initScreenshotLightbox();
     initSpecimens();
     initInspector();
   }
