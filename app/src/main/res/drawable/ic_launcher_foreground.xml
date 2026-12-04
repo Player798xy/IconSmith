@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Minimalist AMOLED IconSmith emblem centered in 72dp safe zone -->
+    <!-- Anvil -->
+    <path
+        android:fillColor="#F3F3F5"
+        android:pathData="M26,53 L78,53 L78,59 L64,59 L64,67 L72,73.5 L72,77 L36,77 L36,73.5 L44,67 L44,60 C35.5,60 29,57 26,53 Z" />
+    <!-- Hollow Forged Square -->
+    <path
+        android:fillColor="#F3F3F5"
+        android:fillType="evenOdd"
+        android:pathData="M46,29 H55 A4,4 0 0 1 59,33 V42 A4,4 0 0 1 55,46 H46 A4,4 0 0 1 42,42 V33 A4,4 0 0 1 46,29 Z M48.2,33.2 A2,2 0 0 0 46.2,35.2 V39.8 A2,2 0 0 0 48.2,41.8 H52.8 A2,2 0 0 0 54.8,39.8 V35.2 A2,2 0 0 0 52.8,33.2 Z" />
+    <!-- Crimson Spark Accent Dot -->
+    <path
+        android:fillColor="#D71921"
+        android:pathData="M67.5,37.5 m-4.2,0 a4.2,4.2 0 1,0 8.4,0 a4.2,4.2 0 1,0 -8.4,0" />
+</vector>

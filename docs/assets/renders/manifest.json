@@ -1,0 +1,63 @@
+{
+  "version": "1.4.0",
+  "tileSize": 192,
+  "stripWidth": 1152,
+  "stripHeight": 192,
+  "icons": [
+    "camera",
+    "music",
+    "compass",
+    "calendar",
+    "messages",
+    "arcade"
+  ],
+  "palettes": {
+    "black": {
+      "bg": "#000000",
+      "glyph": "#FFFFFF",
+      "swapBg": "#FFFFFF",
+      "swapGlyph": "#000000"
+    },
+    "white": {
+      "bg": "#FFFFFF",
+      "glyph": "#141518",
+      "swapBg": "#141518",
+      "swapGlyph": "#FFFFFF"
+    },
+    "red": {
+      "bg": "#F43636",
+      "glyph": "#FFFFFF",
+      "swapBg": "#FFFFFF",
+      "swapGlyph": "#F43636"
+    },
+    "blue": {
+      "bg": "#216FF3",
+      "glyph": "#FFFFFF",
+      "swapBg": "#FFFFFF",
+      "swapGlyph": "#216FF3"
+    },
+    "cyan": {
+      "bg": "#00D4D4",
+      "glyph": "#FFFFFF",
+      "swapBg": "#FFFFFF",
+      "swapGlyph": "#00D4D4"
+    },
+    "green": {
+      "bg": "#38B13D",
+      "glyph": "#FFFFFF",
+      "swapBg": "#FFFFFF",
+      "swapGlyph": "#38B13D"
+    }
+  },
+  "templates": {
+    "orig": "orig.png",
+    "hero": "hero_{mode}_{shape}_{palette}.png",
+    "heroSwap": "hero_{mode}_{shape}_{palette}_swap.png",
+    "dotDensity": "dot_density_{grid}.png",
+    "glyphNonSvgOutline": "glyph_nonsvg_outline.png",
+    "glyphNonSvgClassic": "glyph_nonsvg_classic.png",
+    "inspectorClassic": "insp_classic_{depth}_{fallback}_{palette}.png",
+    "inspectorDot": "insp_dot_{depth}_{grid}_{palette}.png",
+    "inspectorGlyph": "insp_glyph_{depth}_{fallback}_{palette}.png"
+  }
+}
