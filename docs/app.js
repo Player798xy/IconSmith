@@ -389,10 +389,10 @@
     const glyphControls = document.getElementById('inspector-glyph-controls');
 
     const state = {
-      iconId: 'camera',
-      mode: 'classic',
-      palette: 'black',
-      depth: false,
+      iconId: 'music',
+      mode: 'glyph_line',
+      palette: 'red',
+      depth: true,
       classicBw: true,
       classicTint: false,
       dotGrid: '25',

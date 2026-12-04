@@ -276,8 +276,8 @@
             <div class="inspector-block">
               <span class="control-label">Select App</span>
               <div id="inspector-app-select" class="pill-row" role="group" aria-label="Select app to inspect">
-                <button type="button" class="pill-btn is-active" data-inspector-icon="camera" aria-pressed="true">Camera</button>
-                <button type="button" class="pill-btn" data-inspector-icon="music" aria-pressed="false">Music</button>
+                <button type="button" class="pill-btn" data-inspector-icon="camera" aria-pressed="false">Camera</button>
+                <button type="button" class="pill-btn is-active" data-inspector-icon="music" aria-pressed="true">Music</button>
                 <button type="button" class="pill-btn" data-inspector-icon="compass" aria-pressed="false">Compass</button>
                 <button type="button" class="pill-btn" data-inspector-icon="calendar" aria-pressed="false">Calendar</button>
                 <button type="button" class="pill-btn" data-inspector-icon="messages" aria-pressed="false">Messages</button>
@@ -287,23 +287,23 @@
 
             <div class="inspector-sheet-header">
               <div class="inspector-app-meta">
-                <h3 id="inspector-app-title">Camera</h3>
-                <span id="inspector-app-package" class="mono-tag">com.example.camera</span>
+                <h3 id="inspector-app-title">Music</h3>
+                <span id="inspector-app-package" class="mono-tag">com.example.music</span>
               </div>
-              <span id="inspector-scope-badge" class="scope-badge">Global</span>
+              <span id="inspector-scope-badge" class="scope-badge is-custom">Custom</span>
             </div>
 
             <div id="inspector-stage" class="inspector-stage" data-stage-bg="dark">
               <button type="button" id="inspector-stage-bg-toggle" class="stage-bg-pill" aria-pressed="false">Dark bg</button>
               <div class="inspector-pair-item">
-                <div id="inspector-orig" class="icon-sprite" style="--slot: 0; background-image: url('assets/renders/orig.png');" role="img" aria-label="Inspector original app icon"></div>
+                <div id="inspector-orig" class="icon-sprite" style="--slot: 1; background-image: url('assets/renders/orig.png');" role="img" aria-label="Music original app icon"></div>
                 <span class="pair-caption">Original</span>
               </div>
               <span class="icon-pair-arrow inspector-arrow" aria-hidden="true">
                 <svg viewBox="0 0 16 16" width="16" height="16" fill="none"><path d="M3 8h10m0 0L9.5 4.5M13 8l-3.5 3.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
               </span>
               <div class="inspector-pair-item">
-                <div id="inspector-styled" class="icon-sprite" style="--slot: 0; background-image: url('assets/renders/insp_classic_flat_bw_black.png');" role="img" aria-label="Inspector styled app icon"></div>
+                <div id="inspector-styled" class="icon-sprite" style="--slot: 1; background-image: url('assets/renders/insp_glyph_depth_outline_red.png');" role="img" aria-label="Music styled app icon"></div>
                 <span class="pair-caption">IconSmith</span>
               </div>
             </div>
@@ -317,7 +317,7 @@
                 <svg viewBox="0 0 20 20" width="16" height="16" fill="none" aria-hidden="true"><path d="M12.5 3.5l4 4-2.2 2.2.8 3.6-2.8-2.8-4.8 4.8-1-1 4.8-4.8-2.8-2.8 3.6.8 2.4-4z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>
                 <span>Pin icon</span>
               </button>
-              <button type="button" id="inspector-reset" class="inspector-action-btn inspector-action-reset" disabled>
+              <button type="button" id="inspector-reset" class="inspector-action-btn inspector-action-reset">
                 <svg viewBox="0 0 20 20" width="16" height="16" fill="none" aria-hidden="true"><path d="M4.5 10a5.5 5.5 0 1 0 1.6-3.9L4.5 7.5M4.5 4v3.5H8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
                 <span>Reset</span>
               </button>
@@ -326,17 +326,17 @@
 
             <div class="inspector-controls-panel">
               <div class="segment-bar" id="inspector-mode-group" role="group" aria-label="Inspector style mode">
-                <button type="button" class="segment-btn is-active" data-inspector-mode="classic" aria-pressed="true">Classic</button>
+                <button type="button" class="segment-btn" data-inspector-mode="classic" aria-pressed="false">Classic</button>
                 <button type="button" class="segment-btn" data-inspector-mode="dot_matrix" aria-pressed="false">Dot Matrix</button>
-                <button type="button" class="segment-btn" data-inspector-mode="glyph_line" aria-pressed="false">Glyph Line</button>
+                <button type="button" class="segment-btn is-active" data-inspector-mode="glyph_line" aria-pressed="true">Glyph Line</button>
               </div>
 
               <div class="inspector-block">
                 <span class="control-label">Fill Swatch</span>
                 <div id="inspector-swatches" class="swatch-row" role="group" aria-label="Inspector background color swatches">
-                  <button type="button" class="swatch-btn is-active" data-inspector-palette="black" aria-pressed="true" aria-label="Black" style="--swatch-color: #000000;"></button>
+                  <button type="button" class="swatch-btn" data-inspector-palette="black" aria-pressed="false" aria-label="Black" style="--swatch-color: #000000;"></button>
                   <button type="button" class="swatch-btn" data-inspector-palette="white" aria-pressed="false" aria-label="White" style="--swatch-color: #FFFFFF;"></button>
-                  <button type="button" class="swatch-btn" data-inspector-palette="red" aria-pressed="false" aria-label="Red" style="--swatch-color: #F43636;"></button>
+                  <button type="button" class="swatch-btn is-active" data-inspector-palette="red" aria-pressed="true" aria-label="Red" style="--swatch-color: #F43636;"></button>
                   <button type="button" class="swatch-btn" data-inspector-palette="blue" aria-pressed="false" aria-label="Blue" style="--swatch-color: #216FF3;"></button>
                   <button type="button" class="swatch-btn" data-inspector-palette="cyan" aria-pressed="false" aria-label="Cyan" style="--swatch-color: #00D4D4;"></button>
                   <button type="button" class="swatch-btn" data-inspector-palette="green" aria-pressed="false" aria-label="Green" style="--swatch-color: #38B13D;"></button>
@@ -349,12 +349,12 @@
                   <span class="switch-subtitle">Beveled rim, tonal shading, and glyph shadow</span>
                 </span>
                 <span class="switch-control">
-                  <input type="checkbox" id="inspector-depth">
+                  <input type="checkbox" id="inspector-depth" checked>
                   <span class="studio-switch" aria-hidden="true"></span>
                 </span>
               </label>
 
-              <div id="inspector-classic-controls" class="mode-subcontrols">
+              <div id="inspector-classic-controls" class="mode-subcontrols" hidden>
                 <label class="switch-row" for="inspector-classic-bw">
                   <span class="switch-copy">
                     <span class="switch-title">Non-SVG B&amp;W</span>
@@ -389,7 +389,7 @@
                 </div>
               </div>
 
-              <div id="inspector-glyph-controls" class="mode-subcontrols" hidden>
+              <div id="inspector-glyph-controls" class="mode-subcontrols">
                 <label class="switch-row" for="inspector-glyph-classic">
                   <span class="switch-copy">
                     <span class="switch-title">Classic style for non-SVG</span>
