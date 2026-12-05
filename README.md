@@ -61,6 +61,8 @@ For release signing locally, create an untracked `keystore.properties` in the re
 
 The `docs/` directory contains a zero-dependency static showcase backed by `1152x192` PNG strips rendered directly by `IconStyleRenderer.kt`. See [`docs/README.md`](docs/README.md) for GitHub Pages deployment and asset regeneration instructions.
 
-## License
+## Privacy, Trademarks & License
 
-Licensed under the MIT License. See [LICENSE](LICENSE) for details.
+- **Privacy:** IconSmith runs 100% offline with no `INTERNET` permission and collects zero user data, analytics, or telemetry. See [PRIVACY.md](PRIVACY.md).
+- **Trademarks:** All third-party app names, icons, logos, and launcher/OEM trademarks shown in screenshots or guides belong to their respective owners and are used solely to demonstrate compatibility. IconSmith is not affiliated with or endorsed by them.
+- **License & Third-Party Notices:** Licensed under the MIT License — see [LICENSE](LICENSE) and [NOTICE](NOTICE) for open-source library attributions (Kotlin, AndroidX/Compose, `apksig`, etc.).

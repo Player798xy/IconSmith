@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#000000">
+  <meta name="description" content="Privacy Policy, trademark disclaimer, and open-source notices for IconSmith.">
+  <title>Privacy &amp; Legal — IconSmith</title>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css?v=1.4.3">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <div class="container nav-inner">
+      <a class="brand" href="index.html" aria-label="IconSmith home">
+        <svg class="brand-mark" viewBox="0 0 108 108" width="28" height="28" aria-hidden="true">
+          <rect x="0.5" y="0.5" width="107" height="107" rx="24" fill="#0B0C0E" stroke="#2A2B33" stroke-width="1"/>
+          <path fill="#F3F3F5" d="M26,53 L78,53 L78,59 L64,59 L64,67 L72,73.5 L72,77 L36,77 L36,73.5 L44,67 L44,60 C35.5,60 29,57 26,53 Z"/>
+          <path fill="#F3F3F5" fill-rule="evenodd" d="M46,29 H55 A4,4 0 0 1 59,33 V42 A4,4 0 0 1 55,46 H46 A4,4 0 0 1 42,42 V33 A4,4 0 0 1 46,29 Z M48.2,33.2 A2,2 0 0 0 46.2,35.2 V39.8 A2,2 0 0 0 48.2,41.8 H52.8 A2,2 0 0 0 54.8,39.8 V35.2 A2,2 0 0 0 52.8,33.2 Z"/>
+          <circle cx="67.5" cy="37.5" r="4.2" fill="#D71921"/>
+        </svg>
+        <span class="brand-name">IconSmith</span>
+      </a>
+
+      <nav class="nav-links" aria-label="Primary">
+        <a href="index.html#styles">Styles</a>
+        <a href="index.html#inspector">Inspector</a>
+        <a href="index.html#launchers">Launchers</a>
+        <a href="index.html#release">Releases</a>
+      </nav>
+
+      <div class="nav-actions">
+        <a class="btn btn-ghost btn-sm" href="index.html">Home</a>
+        <a class="btn btn-primary btn-sm" data-gh-releases href="https://github.com/Player798xy/IconSmith/releases/latest" target="_blank" rel="noopener noreferrer">Download APK</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="band band-black legal-band">
+      <div class="container legal-container">
+        <div class="section-head">
+          <p class="section-kicker">Legal &amp; Privacy</p>
+          <h1 class="hero-title legal-title">Privacy &amp; Notices</h1>
+          <p class="section-lead">
+            Last updated: December 4, 2026 &middot; IconSmith processes your icons locally on your Android device with zero accounts, servers, or trackers.
+          </p>
+        </div>
+
+        <div class="legal-stack">
+          <article class="editorial-card legal-card">
+            <span class="mono-tag">01 / ANDROID APP</span>
+            <h2>Zero Data Collection &amp; Offline Operation</h2>
+            <p>
+              IconSmith does <strong>not</strong> declare the <code>INTERNET</code> permission in either its standard or sideload Android manifests. Everything runs strictly on-device with no analytics, no telemetry, and no crash uploads.
+            </p>
+            <ul>
+              <li><strong>Installed app queries:</strong> Uses Android <code>&lt;queries&gt;</code> for launcher icons (<code>MAIN</code> / <code>LAUNCHER</code>) and Samsung Good Lock / Theme Park locally on your phone solely to read app icons, render previews, and guide pack installation.</li>
+              <li><strong>Sideload installation:</strong> Only the sideload build requests <code>REQUEST_INSTALL_PACKAGES</code> so Android can install the locally compiled <code>IconSmith Auto Pack</code> APK.</li>
+              <li><strong>Exports:</strong> Rendered 512 px PNGs, ZIP archives, and compiled APKs stay in your local storage unless you explicitly share them.</li>
+            </ul>
+          </article>
+
+          <article class="editorial-card legal-card">
+            <span class="mono-tag">02 / WEBSITE</span>
+            <h2>GitHub Pages &amp; Google Fonts</h2>
+            <p>
+              This static site sets no advertising cookies and runs no analytics trackers. It is hosted on <strong>GitHub Pages</strong> (subject to GitHub's standard server access logs) and loads <code>Plus Jakarta Sans</code> and <code>JetBrains Mono</code> from <strong>Google Fonts</strong>, which receives standard HTTP request headers (IP address and user agent) when serving font files.
+            </p>
+          </article>
+
+          <article class="editorial-card legal-card">
+            <span class="mono-tag">03 / TRADEMARKS &amp; LICENSE</span>
+            <h2>Third-Party Marks &amp; Open Source</h2>
+            <p>
+              All third-party app icons, logos, and product names shown in screenshots or launcher guides (including Android, Samsung, Good Lock, Theme Park, Pixel, Xiaomi, Motorola, Huawei, and displayed apps) belong to their respective owners and are used solely to demonstrate compatibility. IconSmith is not affiliated with or endorsed by them.
+            </p>
+            <p>
+              IconSmith source code is released under the <a class="legal-link" href="https://github.com/Player798xy/IconSmith/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">MIT License</a>. Third-party dependencies (including Kotlin, AndroidX, Jetpack Compose, and <code>apksig</code> under Apache-2.0) are listed in the repository <a class="legal-link" href="https://github.com/Player798xy/IconSmith/blob/main/NOTICE" target="_blank" rel="noopener noreferrer">NOTICE</a> file.
+            </p>
+          </article>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-inner">
+        <div class="footer-brand">
+          <span class="footer-title">IconSmith</span>
+          <span class="footer-meta">Local-first Android icon pack compiler</span>
+        </div>
+        <div class="footer-links">
+          <a href="index.html">Home</a>
+          <a href="privacy.html">Privacy</a>
+          <a href="https://github.com/Player798xy/IconSmith/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">License</a>
+          <a data-gh-repo href="https://github.com/Player798xy/IconSmith" target="_blank" rel="noopener noreferrer">Source</a>
+          <a data-gh-releases href="https://github.com/Player798xy/IconSmith/releases/latest" target="_blank" rel="noopener noreferrer">Releases</a>
+        </div>
+      </div>
+      <p class="footer-legal">
+        &copy; 2026 Player798xy &middot; MIT License. All third-party app names, icons, and trademarks shown belong to their respective owners and are used solely to demonstrate compatibility; IconSmith is not affiliated with or endorsed by them.
+      </p>
+    </div>
+  </footer>
+</body>
+</html>

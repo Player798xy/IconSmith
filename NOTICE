@@ -1,0 +1,42 @@
+IconSmith
+Copyright (c) 2026 Player798xy
+Licensed under the MIT License (see LICENSE).
+
+================================================================================
+Third-Party Open-Source Software Notices
+================================================================================
+
+IconSmith builds on the following open-source projects declared in
+gradle/libs.versions.toml. Their respective licenses and copyrights apply:
+
+- Kotlin & Kotlinx Coroutines (JetBrains s.r.o. and contributors)
+  License: Apache License 2.0
+
+- AndroidX Libraries (core-ktx, activity-compose, lifecycle, compose-bom,
+  compose.material3, compose.ui, navigation3, material-icons-extended)
+  Copyright (c) The Android Open Source Project
+  License: Apache License 2.0
+
+- Android App Signing Library (`com.android.tools.build:apksig`)
+  Copyright (c) The Android Open Source Project
+  License: Apache License 2.0
+
+- Android Gradle Plugin (`com.android.application`)
+  Copyright (c) The Android Open Source Project
+  License: Apache License 2.0
+
+Test-only dependencies (not bundled in release APKs):
+- JUnit 4 (Eclipse Public License 1.0)
+- Robolectric (MIT License)
+- AndroidX Test & Espresso (Apache License 2.0)
+
+================================================================================
+Trademarks & Compatibility Disclaimer
+================================================================================
+
+All third-party product names, app icons, logos, and trademarks displayed in
+screenshots or launcher guides (including Android, Samsung, Good Lock, Theme
+Park, Google Pixel, Xiaomi, Motorola, Huawei, and third-party apps shown in
+previews) belong to their respective owners and are used solely to demonstrate
+local icon compatibility. IconSmith is not affiliated with or endorsed by any
+of these third parties.
