@@ -2,7 +2,7 @@
 
 An on-device offline Android icon pack compiler and studio (`v1.4.0 Beta`) built with Kotlin and Jetpack Compose. Converts installed app icons into unified **Classic**, **Dot Matrix**, or **Glyph Line** packs locally on your phone — with no servers or accounts.
 
-> **Beta Notice:** IconSmith is in active beta; icon extraction, rendering quality, and launcher workflows will keep improving in upcoming updates.
+> **Beta Notice:** This project is vibecoded and currently in active beta — icon extraction, rendering quality, and launcher workflows will keep improving in upcoming updates.
 
 - **Download APK:** [GitHub Releases](https://github.com/Player798xy/IconSmith/releases/latest)
 - **Website:** [player798xy.github.io/IconSmith](https://player798xy.github.io/IconSmith/)
