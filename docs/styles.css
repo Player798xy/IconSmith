@@ -254,13 +254,6 @@ input {
   border-radius: var(--radius-pill);
 }
 
-.status-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background-color: var(--accent-red);
-}
-
 .eyebrow-sep {
   color: var(--text-muted);
   font-size: 0.78rem;
@@ -1244,17 +1237,6 @@ input:focus-visible + .studio-switch {
   border-color: var(--text-primary);
   color: var(--bg-canvas);
   font-weight: 600;
-}
-
-.tab-btn[aria-selected="true"]::before {
-  content: "";
-  display: inline-block;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background-color: var(--accent-red);
-  margin-right: 8px;
-  vertical-align: middle;
 }
 
 .launcher-panel {

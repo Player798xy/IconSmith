@@ -1,6 +1,8 @@
-# IconSmith
+# IconSmith (Beta)
 
-An on-device Android icon pack compiler and studio (`v1.4.0`) built with Kotlin and Jetpack Compose. Converts installed app icons into unified **Classic**, **Dot Matrix**, or **Glyph Line** icon packs directly on your phone — with no servers, accounts, or cloud processing.
+An on-device Android icon pack compiler and studio (`v1.4.0 Beta`) built with Kotlin and Jetpack Compose. Converts installed app icons into unified **Classic**, **Dot Matrix**, or **Glyph Line** icon packs directly on your phone — with no servers, accounts, or cloud processing.
+
+> **Beta Notice:** IconSmith is currently in **beta**. Icon extraction, edge smoothing, style presets, and launcher workflows are under active development and will continue to improve in upcoming updates.
 
 - **Latest Release:** [GitHub Releases](https://github.com/Player798xy/IconSmith/releases/latest)
 - **Live Website:** [player798xy.github.io/IconSmith](https://player798xy.github.io/IconSmith/)
