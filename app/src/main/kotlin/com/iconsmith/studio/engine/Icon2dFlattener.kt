@@ -168,18 +168,14 @@ internal object Icon2dFlattener {
             )
         }
 
-        // Stage A: 2-pass O(w*h) integral-image Kuwahara filter
+        // Stage A: 2-pass 3x3 edge-preserving bilateral filter (smooths 3D gradients without painterly blur)
         val minDim = min(w, h)
-        val r1 = max(1, (minDim * 0.011f).roundToInt()).coerceIn(1, 3)
-        val r2 = max(2, (minDim * 0.015f).roundToInt()).coerceIn(2, 4)
-
-        val kuwaharaScratch = KuwaharaTables(w, h)
         val rOut = FloatArray(count)
         val gOut = FloatArray(count)
         val bOut = FloatArray(count)
 
-        applyKuwaharaPass(rWork, gWork, bWork, isActive, w, h, r1, kuwaharaScratch, rOut, gOut, bOut)
-        applyKuwaharaPass(rOut, gOut, bOut, isActive, w, h, r2, kuwaharaScratch, rWork, gWork, bWork)
+        applyBilateralPass(rWork, gWork, bWork, isActive, w, h, rOut, gOut, bOut)
+        applyBilateralPass(rOut, gOut, bOut, isActive, w, h, rWork, gWork, bWork)
 
         // Stage B: Deterministic perceptual K-Means clustering
         val safeMaxClusters = maxClusters.coerceIn(2, 16)
@@ -242,10 +238,10 @@ internal object Icon2dFlattener {
             }
         }
 
-        // Stage C: 2-pass 3x3 majority-mode despeckling
+        // Stage C: 1-pass 3x3 majority-mode despeckling to remove isolated noise without rounding edges
         val labelsTmp = labels.copyOf()
         despeckleLabelsPass(labels, labelsTmp, isActive, w, h, clusterCount)
-        despeckleLabelsPass(labelsTmp, labels, isActive, w, h, clusterCount)
+        labelsTmp.copyInto(labels)
 
         val paletteRgb = IntArray(clusterCount) { c ->
             val rr = (centroidsR[c] * 255f).roundToInt().coerceIn(0, 255)
@@ -285,72 +281,25 @@ internal object Icon2dFlattener {
         )
     }
 
-    private class KuwaharaTables(w: Int, h: Int) {
-        val tw = w + 1
-        val len = tw * (h + 1)
-        val sumR = DoubleArray(len)
-        val sumG = DoubleArray(len)
-        val sumB = DoubleArray(len)
-        val sumR2 = DoubleArray(len)
-        val sumG2 = DoubleArray(len)
-        val sumB2 = DoubleArray(len)
-        val sumCnt = DoubleArray(len)
-    }
-
-    private fun applyKuwaharaPass(
+    private fun applyBilateralPass(
         rIn: FloatArray,
         gIn: FloatArray,
         bIn: FloatArray,
         isActive: BooleanArray,
         w: Int,
         h: Int,
-        radius: Int,
-        t: KuwaharaTables,
         rOut: FloatArray,
         gOut: FloatArray,
         bOut: FloatArray,
     ) {
-        val tw = t.tw
-        val sumR = t.sumR
-        val sumG = t.sumG
-        val sumB = t.sumB
-        val sumR2 = t.sumR2
-        val sumG2 = t.sumG2
-        val sumB2 = t.sumB2
-        val sumCnt = t.sumCnt
+        val edgeDiffThreshold = 0.18f
+        val smoothWeight = 1.0f
+        val edgeWeight = 0.06f
 
-        for (y in 0 until h) {
-            val srcRow = y * w
-            val prevSatRow = y * tw
-            val curSatRow = (y + 1) * tw
-            for (x in 0 until w) {
-                val srcIdx = srcRow + x
-                val activeVal = if (isActive[srcIdx]) 1.0 else 0.0
-                val rv = if (isActive[srcIdx]) rIn[srcIdx].toDouble() else 0.0
-                val gv = if (isActive[srcIdx]) gIn[srcIdx].toDouble() else 0.0
-                val bv = if (isActive[srcIdx]) bIn[srcIdx].toDouble() else 0.0
-
-                val dstIdx = curSatRow + x + 1
-                val left = dstIdx - 1
-                val up = prevSatRow + x + 1
-                val diag = prevSatRow + x
-
-                sumCnt[dstIdx] = activeVal + sumCnt[left] + sumCnt[up] - sumCnt[diag]
-                sumR[dstIdx] = rv + sumR[left] + sumR[up] - sumR[diag]
-                sumG[dstIdx] = gv + sumG[left] + sumG[up] - sumG[diag]
-                sumB[dstIdx] = bv + sumB[left] + sumB[up] - sumB[diag]
-                sumR2[dstIdx] = rv * rv + sumR2[left] + sumR2[up] - sumR2[diag]
-                sumG2[dstIdx] = gv * gv + sumG2[left] + sumG2[up] - sumG2[diag]
-                sumB2[dstIdx] = bv * bv + sumB2[left] + sumB2[up] - sumB2[diag]
-            }
-        }
-
-        val wMax = w - 1
-        val hMax = h - 1
         for (y in 0 until h) {
             val rowOff = y * w
-            val yTop = max(0, y - radius)
-            val yBot = min(hMax, y + radius)
+            val yStart = max(0, y - 1)
+            val yEnd = min(h - 1, y + 1)
             for (x in 0 until w) {
                 val i = rowOff + x
                 if (!isActive[i]) {
@@ -359,59 +308,41 @@ internal object Icon2dFlattener {
                     bOut[i] = 0f
                     continue
                 }
-                val xLeft = max(0, x - radius)
-                val xRight = min(wMax, x + radius)
-
-                var bestVar = Double.MAX_VALUE
-                var bestR = rIn[i]
-                var bestG = gIn[i]
-                var bestB = bIn[i]
-
-                for (q in 0 until 4) {
-                    val qx1: Int
-                    val qx2: Int
-                    val qy1: Int
-                    val qy2: Int
-                    when (q) {
-                        0 -> { qx1 = xLeft; qx2 = x; qy1 = yTop; qy2 = y }
-                        1 -> { qx1 = x; qx2 = xRight; qy1 = yTop; qy2 = y }
-                        2 -> { qx1 = xLeft; qx2 = x; qy1 = y; qy2 = yBot }
-                        else -> { qx1 = x; qx2 = xRight; qy1 = y; qy2 = yBot }
-                    }
-
-                    val a = qy1 * tw + qx1
-                    val b = qy1 * tw + qx2 + 1
-                    val c = (qy2 + 1) * tw + qx1
-                    val d = (qy2 + 1) * tw + qx2 + 1
-
-                    val cnt = sumCnt[d] - sumCnt[b] - sumCnt[c] + sumCnt[a]
-                    if (cnt < 1.0) continue
-
-                    val invCnt = 1.0 / cnt
-                    val mR = (sumR[d] - sumR[b] - sumR[c] + sumR[a]) * invCnt
-                    val mG = (sumG[d] - sumG[b] - sumG[c] + sumG[a]) * invCnt
-                    val mB = (sumB[d] - sumB[b] - sumB[c] + sumB[a]) * invCnt
-
-                    val mR2 = (sumR2[d] - sumR2[b] - sumR2[c] + sumR2[a]) * invCnt
-                    val mG2 = (sumG2[d] - sumG2[b] - sumG2[c] + sumG2[a]) * invCnt
-                    val mB2 = (sumB2[d] - sumB2[b] - sumB2[c] + sumB2[a]) * invCnt
-
-                    val vR = max(0.0, mR2 - mR * mR)
-                    val vG = max(0.0, mG2 - mG * mG)
-                    val vB = max(0.0, mB2 - mB * mB)
-                    val totalVar = 0.30 * vR + 0.59 * vG + 0.11 * vB
-
-                    if (totalVar < bestVar) {
-                        bestVar = totalVar
-                        bestR = mR.toFloat().coerceIn(0f, 1f)
-                        bestG = mG.toFloat().coerceIn(0f, 1f)
-                        bestB = mB.toFloat().coerceIn(0f, 1f)
+                val cr = rIn[i]
+                val cg = gIn[i]
+                val cb = bIn[i]
+                var sumR = 0f
+                var sumG = 0f
+                var sumB = 0f
+                var sumW = 0f
+                val xStart = max(0, x - 1)
+                val xEnd = min(w - 1, x + 1)
+                for (ny in yStart..yEnd) {
+                    val nRow = ny * w
+                    for (nx in xStart..xEnd) {
+                        val ni = nRow + nx
+                        if (!isActive[ni]) continue
+                        val nr = rIn[ni]
+                        val ng = gIn[ni]
+                        val nb = bIn[ni]
+                        val diff = abs(nr - cr) + abs(ng - cg) + abs(nb - cb)
+                        val weight = if (diff <= edgeDiffThreshold) smoothWeight else edgeWeight
+                        sumR += nr * weight
+                        sumG += ng * weight
+                        sumB += nb * weight
+                        sumW += weight
                     }
                 }
-
-                rOut[i] = bestR
-                gOut[i] = bestG
-                bOut[i] = bestB
+                if (sumW > 0f) {
+                    val invW = 1f / sumW
+                    rOut[i] = (sumR * invW).coerceIn(0f, 1f)
+                    gOut[i] = (sumG * invW).coerceIn(0f, 1f)
+                    bOut[i] = (sumB * invW).coerceIn(0f, 1f)
+                } else {
+                    rOut[i] = cr
+                    gOut[i] = cg
+                    bOut[i] = cb
+                }
             }
         }
     }

@@ -828,6 +828,24 @@ object IconStyleRenderer {
                         activeAreaMask = safeMask,
                     )
                 }
+                if (!invertGlyph && isSculpted3dGlyph && boxFillRatio >= 0.58f) {
+                    val containerMask = BooleanArray(count) { safeMask[it] > 0.5f }
+                    extractWhiteEmblemOnGlossyContainer(
+                        containerMask = containerMask,
+                        rArr = rArr,
+                        gArr = gArr,
+                        bArr = bArr,
+                        lum = lum,
+                        w = w,
+                        h = h,
+                    )?.let { emblemMask ->
+                        return GlyphExtractionResult(
+                            mask = applyTonalContrast(emblemMask, contrast, isContinuousScene = false),
+                            isContinuousScene = false,
+                            isTonalSubject = false,
+                        )
+                    }
+                }
                 // Isolated complex/gradient logo or sculpted 3D object on transparency (e.g. Phone, Settings, Gallery, Camera):
                 // foreground bounds are already known from alpha; preserve smooth 3D tonal sculpting or solid interior & crisp dark cutouts.
 
@@ -1108,7 +1126,6 @@ object IconStyleRenderer {
                             isContinuousScene = false,
                         )
                     }
-
                     var plateLumSum = 0f
                     var plateLumCount = 0
                     for (i in 0 until count) {
@@ -1143,6 +1160,30 @@ object IconStyleRenderer {
                             strongRatio >= 0.48f &&
                             !isLightPlateCavity &&
                             cues.softEdgeHazeRatio < 0.26f
+
+                        if (isTonalSubject && !invertGlyph && activeRatio in 0.11f..0.68f) {
+                            val containerMask = buildEnclosedContainerMaskFromPlateDiff(
+                                plateDiff = plateDiff,
+                                strippedWeight = strippedWeight,
+                                w = w,
+                                h = h,
+                            )
+                            extractWhiteEmblemOnGlossyContainer(
+                                containerMask = containerMask,
+                                rArr = rArr,
+                                gArr = gArr,
+                                bArr = bArr,
+                                lum = lum,
+                                w = w,
+                                h = h,
+                            )?.let { emblemMask ->
+                                return GlyphExtractionResult(
+                                    mask = applyTonalContrast(emblemMask, contrast, isContinuousScene = false),
+                                    isContinuousScene = false,
+                                    isTonalSubject = false,
+                                )
+                            }
+                        }
 
                         // Suppress decorative background swooshes/halos (e.g. Contacts diagonal crescent glow)
                         // when a crisp bright core sits on a wide smoothly-sloping backdrop haze.
@@ -3550,7 +3591,7 @@ object IconStyleRenderer {
                 procCanvas.drawBitmap(rawBmp, srcRect, Rect(0, 0, innerPx, innerPx), drawPaint)
 
                 if (config.fallbackBw) {
-                    applyFlattened2dFallbackBw(processed, invertGlyph = config.invertGlyph)
+                    applyChromaAwareFallbackBw(processed, invertGlyph = config.invertGlyph)
                 }
 
                 if (config.fallbackTint) {
@@ -5025,22 +5066,21 @@ object IconStyleRenderer {
 
         val compHollow = BooleanArray(compCount)
         val compWallW = FloatArray(compCount)
-        val siblingMinArea = max(80, (strokeW * strokeW * 3.5f).roundToInt())
+        val siblingMinArea = max(72, (strokeW * strokeW * 3.0f).roundToInt())
         for (cid in 0 until compCount) {
-            val hollow = isPrimaryHollow[cid] || (
-                hasPrimaryHollow &&
-                    !isThinWireframe[cid] &&
-                    compAreas[cid] >= siblingMinArea &&
-                    compMaxDIn[cid] >= strokeW * 1.65f &&
-                    compP75DIn[cid] >= strokeW * 1.15f
-                )
+            val isBoldSibling = hasPrimaryHollow &&
+                compAreas[cid] >= siblingMinArea &&
+                compMaxDIn[cid] >= strokeW * 1.36f &&
+                compP90DIn[cid] >= strokeW * 1.18f &&
+                compP75DIn[cid] >= strokeW * 1.03f
+            val hollow = isPrimaryHollow[cid] || isBoldSibling
             compHollow[cid] = hollow
             if (hollow) {
                 val p90 = compP90DIn[cid]
                 compWallW[cid] = if (p90 >= strokeW * 2.2f) {
                     strokeW
                 } else {
-                    min(strokeW, max(strokeW * 0.68f, p90 * 0.42f))
+                    min(strokeW, max(strokeW * 0.58f, p90 * 0.40f))
                 }
             }
         }
@@ -7400,45 +7440,303 @@ object IconStyleRenderer {
         }
     }
 
-    private fun applyFlattened2dFallbackBw(bitmap: Bitmap, invertGlyph: Boolean) {
-        val w = bitmap.width
-        val h = bitmap.height
-        if (w <= 4 || h <= 4) {
-            applyChromaAwareFallbackBw(bitmap, invertGlyph)
-            return
-        }
-        val flatSize = min(w, 256)
-        val needScale = w != flatSize || h != flatSize
-        val workBmp = if (needScale) {
-            Bitmap.createScaledBitmap(bitmap, flatSize, flatSize, true)
-        } else {
-            bitmap
-        }
-        try {
-            val workPixels = IntArray(flatSize * flatSize)
-            workBmp.getPixels(workPixels, 0, flatSize, 0, 0, flatSize, flatSize)
-            if (!Icon2dFlattener.isSmoothlyShaded3dScene(workPixels, flatSize, flatSize)) {
-                applyChromaAwareFallbackBw(bitmap, invertGlyph)
-                return
-            }
-            val flat = Icon2dFlattener.flatten3dTo2d(workPixels, flatSize, flatSize, maxClusters = 6)
-            val bwPixels = flat.flatPixels.copyOf()
-            applyChromaAwareFallbackBwFromPixels(bwPixels, invertGlyph)
-            if (!needScale) {
-                bitmap.setPixels(bwPixels, 0, flatSize, 0, 0, flatSize, flatSize)
-            } else {
-                workBmp.setPixels(bwPixels, 0, flatSize, 0, 0, flatSize, flatSize)
-                val dstCanvas = Canvas(bitmap)
-                val clearPaint = Paint(Paint.FILTER_BITMAP_FLAG).apply {
-                    xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC)
+    private fun buildEnclosedContainerMaskFromPlateDiff(
+        plateDiff: FloatArray,
+        strippedWeight: FloatArray,
+        w: Int,
+        h: Int,
+    ): BooleanArray {
+        val count = w * h
+        val fgMask = BooleanArray(count) { i -> strippedWeight[i] > 0.5f && plateDiff[i] > 0.45f }
+        val outside = BooleanArray(count)
+        val queue = IntArray(count)
+        var head = 0
+        var tail = 0
+        for (y in 0 until h) {
+            val rowOff = y * w
+            val isYBorder = y == 0 || y == h - 1
+            for (x in 0 until w) {
+                val i = rowOff + x
+                val isBorder = isYBorder || x == 0 || x == w - 1
+                if (strippedWeight[i] <= 0.5f || (isBorder && !fgMask[i])) {
+                    outside[i] = true
+                    queue[tail++] = i
                 }
-                dstCanvas.drawBitmap(workBmp, null, Rect(0, 0, w, h), clearPaint)
-            }
-        } finally {
-            if (needScale && workBmp !== bitmap) {
-                workBmp.recycle()
             }
         }
+        while (head < tail) {
+            val cur = queue[head++]
+            val cx = cur % w
+            val cy = cur / w
+            if (cx > 0 && !outside[cur - 1] && !fgMask[cur - 1]) {
+                outside[cur - 1] = true
+                queue[tail++] = cur - 1
+            }
+            if (cx + 1 < w && !outside[cur + 1] && !fgMask[cur + 1]) {
+                outside[cur + 1] = true
+                queue[tail++] = cur + 1
+            }
+            if (cy > 0 && !outside[cur - w] && !fgMask[cur - w]) {
+                outside[cur - w] = true
+                queue[tail++] = cur - w
+            }
+            if (cy + 1 < h && !outside[cur + w] && !fgMask[cur + w]) {
+                outside[cur + w] = true
+                queue[tail++] = cur + w
+            }
+        }
+        return BooleanArray(count) { i -> strippedWeight[i] > 0.5f && !outside[i] }
+    }
+
+    /**
+     * Extracts crisp white interior emblems/text (e.g. HRTi) seated inside a colored or dark
+     * glossy rounded-button container while discarding glossy surface gradients and rim bevels.
+     */
+    private fun extractWhiteEmblemOnGlossyContainer(
+        containerMask: BooleanArray,
+        rArr: FloatArray,
+        gArr: FloatArray,
+        bArr: FloatArray,
+        lum: FloatArray,
+        w: Int,
+        h: Int,
+    ): FloatArray? {
+        val count = w * h
+        var containerCount = 0
+        var cMinX = w
+        var cMaxX = -1
+        var cMinY = h
+        var cMaxY = -1
+        var nonWhiteBodyCount = 0
+        var smoothBodyCount = 0
+        var chromaBodyCount = 0
+        val hueBins = IntArray(12)
+
+        for (y in 0 until h) {
+            val rowOff = y * w
+            for (x in 0 until w) {
+                val i = rowOff + x
+                if (!containerMask[i]) continue
+                containerCount++
+                if (x < cMinX) cMinX = x
+                if (x > cMaxX) cMaxX = x
+                if (y < cMinY) cMinY = y
+                if (y > cMaxY) cMaxY = y
+                val r = rArr[i]
+                val g = gArr[i]
+                val b = bArr[i]
+                val mx = max(r, max(g, b))
+                val mn = min(r, min(g, b))
+                val chroma = mx - mn
+                val isBrightWhite = mn >= 0.76f && chroma <= 0.18f && lum[i] >= 0.80f
+                if (!isBrightWhite && (chroma >= 0.16f || lum[i] <= 0.72f)) {
+                    nonWhiteBodyCount++
+                    val l = lum[i]
+                    val dR = if (x + 1 < w && containerMask[i + 1]) abs(l - lum[i + 1]) else 0f
+                    val dD = if (y + 1 < h && containerMask[i + w]) abs(l - lum[i + w]) else 0f
+                    if (max(dR, dD) in 0.002f..0.08f) {
+                        smoothBodyCount++
+                    }
+                    if (chroma >= 0.14f) {
+                        chromaBodyCount++
+                        val rawHue = when {
+                            mx == r -> ((g - b) / chroma) % 6f
+                            mx == g -> (b - r) / chroma + 2f
+                            else -> (r - g) / chroma + 4f
+                        }
+                        val normHue = if (rawHue < 0f) rawHue + 6f else rawHue
+                        val bin = ((normHue * 2f).toInt()).coerceIn(0, 11)
+                        hueBins[bin]++
+                    }
+                }
+            }
+        }
+
+        val minContainerPixels = max(64, (count * 0.04f).toInt())
+        if (containerCount < minContainerPixels || cMaxX < cMinX || cMaxY < cMinY) return null
+
+        val boxW = (cMaxX - cMinX + 1).coerceAtLeast(1)
+        val boxH = (cMaxY - cMinY + 1).coerceAtLeast(1)
+        val boxFillRatio = containerCount.toFloat() / (boxW * boxH)
+        val aspect = max(boxW, boxH).toFloat() / min(boxW, boxH)
+        if (boxFillRatio < 0.60f || aspect > 2.2f) return null
+        if (nonWhiteBodyCount.toFloat() / containerCount < 0.56f) return null
+        if (smoothBodyCount.toFloat() / nonWhiteBodyCount < 0.10f) return null
+        if (chromaBodyCount >= containerCount * 0.20f) {
+            var maxAdjPair = 0
+            for (b in 0 until 12) {
+                val pairSum = hueBins[b] + hueBins[(b + 1) % 12]
+                if (pairSum > maxAdjPair) maxAdjPair = pairSum
+            }
+            if (maxAdjPair.toFloat() / chromaBodyCount < 0.72f) return null
+        }
+
+        val distWeight = FloatArray(count) { if (containerMask[it]) 1f else 0f }
+        val distIn = computeDistanceToClear(distWeight, w, h)
+        val boxMin = min(boxW, boxH).toFloat()
+        val rimBandMax = max(2.5f, boxMin * 0.06f)
+        var rimTotal = 0
+        var rimNonWhite = 0
+        for (i in 0 until count) {
+            if (!containerMask[i]) continue
+            if (distIn[i] in 0.5f..rimBandMax) {
+                rimTotal++
+                val mx = max(rArr[i], max(gArr[i], bArr[i]))
+                val mn = min(rArr[i], min(gArr[i], bArr[i]))
+                if (mn < 0.74f || (mx - mn) > 0.20f) {
+                    rimNonWhite++
+                }
+            }
+        }
+        if (rimTotal < 16 || rimNonWhite.toFloat() / rimTotal < 0.68f) return null
+
+        val whiteCore = BooleanArray(count)
+        var whiteCoreCount = 0
+        val minCoreInset = max(2.0f, boxMin * 0.035f)
+        for (i in 0 until count) {
+            if (!containerMask[i] || distIn[i] <= minCoreInset) continue
+            val mx = max(rArr[i], max(gArr[i], bArr[i]))
+            val mn = min(rArr[i], min(gArr[i], bArr[i]))
+            if (mn >= 0.78f && (mx - mn) <= 0.16f && lum[i] >= 0.82f) {
+                whiteCore[i] = true
+                whiteCoreCount++
+            }
+        }
+        val emblemRatio = whiteCoreCount.toFloat() / containerCount
+        if (whiteCoreCount < max(20, (containerCount * 0.025f).toInt()) || emblemRatio > 0.42f) {
+            return null
+        }
+
+        val compId = IntArray(count) { -1 }
+        val queue = IntArray(count)
+        var compCount = 0
+        val keepComp = ArrayList<Boolean>()
+        val minCompArea = max(8, (containerCount * 0.002f).toInt())
+        val requiredPeakInset = max(3.5f, boxMin * 0.10f)
+        val edgeTouchBand = max(3.0f, boxMin * 0.055f)
+        var keptPixelCount = 0
+
+        for (start in 0 until count) {
+            if (!whiteCore[start] || compId[start] >= 0) continue
+            val cid = compCount++
+            var head = 0
+            var tail = 0
+            queue[tail++] = start
+            compId[start] = cid
+            var area = 0
+            var maxContainerInset = 0f
+            var edgeTouchCount = 0
+            var lumSum = 0f
+            var minRgbSum = 0f
+
+            while (head < tail) {
+                val cur = queue[head++]
+                area++
+                val di = distIn[cur]
+                if (di > maxContainerInset) maxContainerInset = di
+                if (di <= edgeTouchBand) edgeTouchCount++
+                lumSum += lum[cur]
+                minRgbSum += min(rArr[cur], min(gArr[cur], bArr[cur]))
+                val cx = cur % w
+                val cy = cur / w
+                if (cx > 0 && whiteCore[cur - 1] && compId[cur - 1] < 0) {
+                    compId[cur - 1] = cid
+                    queue[tail++] = cur - 1
+                }
+                if (cx + 1 < w && whiteCore[cur + 1] && compId[cur + 1] < 0) {
+                    compId[cur + 1] = cid
+                    queue[tail++] = cur + 1
+                }
+                if (cy > 0 && whiteCore[cur - w] && compId[cur - w] < 0) {
+                    compId[cur - w] = cid
+                    queue[tail++] = cur - w
+                }
+                if (cy + 1 < h && whiteCore[cur + w] && compId[cur + w] < 0) {
+                    compId[cur + w] = cid
+                    queue[tail++] = cur + w
+                }
+            }
+
+            var ringCount = 0
+            var ringLumSum = 0f
+            var ringMinRgbSum = 0f
+            for (k in 0 until tail) {
+                val p = queue[k]
+                val px = p % w
+                val py = p / w
+                for (dy in -3..3 step 3) {
+                    val ny = py + dy
+                    if (ny !in 0 until h) continue
+                    for (dx in -3..3 step 3) {
+                        if (dx == 0 && dy == 0) continue
+                        val nx = px + dx
+                        if (nx !in 0 until w) continue
+                        val ni = ny * w + nx
+                        if (containerMask[ni] && !whiteCore[ni]) {
+                            ringCount++
+                            ringLumSum += lum[ni]
+                            ringMinRgbSum += min(rArr[ni], min(gArr[ni], bArr[ni]))
+                        }
+                    }
+                }
+            }
+            val meanCoreLum = if (area > 0) lumSum / area else 0f
+            val meanRingLum = if (ringCount > 0) ringLumSum / ringCount else meanCoreLum
+            val meanCoreMin = if (area > 0) minRgbSum / area else 0f
+            val meanRingMin = if (ringCount > 0) ringMinRgbSum / ringCount else meanCoreMin
+            val sharpContrastJump = ringCount >= 4 &&
+                ((meanCoreLum - meanRingLum) >= 0.24f || (meanCoreMin - meanRingMin) >= 0.30f)
+
+            val keep = area >= minCompArea &&
+                maxContainerInset >= requiredPeakInset &&
+                edgeTouchCount.toFloat() / area <= 0.20f &&
+                sharpContrastJump
+            keepComp.add(keep)
+            if (keep) keptPixelCount += area
+        }
+
+        if (keptPixelCount < max(20, (containerCount * 0.025f).toInt())) return null
+
+        val keptCore = BooleanArray(count) { i ->
+            val cid = compId[i]
+            cid >= 0 && keepComp[cid]
+        }
+        val out = FloatArray(count)
+        for (y in 0 until h) {
+            val rowOff = y * w
+            for (x in 0 until w) {
+                val i = rowOff + x
+                if (!containerMask[i] || distIn[i] <= minCoreInset) continue
+                var nearKept = keptCore[i]
+                if (!nearKept) {
+                    val y0 = max(0, y - 2)
+                    val y1 = min(h - 1, y + 2)
+                    val x0 = max(0, x - 2)
+                    val x1 = min(w - 1, x + 2)
+                    loop@ for (ny in y0..y1) {
+                        val nr = ny * w
+                        for (nx in x0..x1) {
+                            if (keptCore[nr + nx]) {
+                                nearKept = true
+                                break@loop
+                            }
+                        }
+                    }
+                }
+                if (!nearKept) continue
+                if (keptCore[i]) {
+                    out[i] = 1f
+                } else {
+                    val mx = max(rArr[i], max(gArr[i], bArr[i]))
+                    val mn = min(rArr[i], min(gArr[i], bArr[i]))
+                    val chroma = mx - mn
+                    val whiteWeight = ((mn - 0.56f) / 0.28f).coerceIn(0f, 1f) *
+                        (1f - ((chroma - 0.16f) / 0.16f).coerceIn(0f, 1f))
+                    out[i] = whiteWeight.coerceIn(0f, 1f)
+                }
+            }
+        }
+        return out
     }
 
     private fun applyChromaAwareFallbackBw(bitmap: Bitmap, invertGlyph: Boolean) {

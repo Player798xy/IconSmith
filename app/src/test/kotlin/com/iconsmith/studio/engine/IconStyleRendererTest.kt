@@ -4431,4 +4431,98 @@ class IconStyleRendererTest {
         }
         assertFalse(Icon2dFlattener.isSmoothlyShaded3dScene(pixels, w, h))
     }
+
+    @Test
+    fun computeGlyphLineMask_wordWithSlightlySlimmerSiblingLetterHollowsAllLettersConsistently() {
+        val w = 256
+        val h = 256
+        val mask = FloatArray(w * h)
+        for (y in 0 until h) {
+            val rowOff = y * w
+            for (x in 0 until w) {
+                val inFirst = x in 28..65 && y in 84..172
+                val inSecond = x in 90..127 && y in 84..172
+                val inSlimSibling = x in 158..173 && y in 88..170
+                if (inFirst || inSecond || inSlimSibling) {
+                    mask[rowOff + x] = 1f
+                }
+            }
+        }
+
+        val lines = IconStyleRenderer.computeGlyphLineMask(
+            mask = mask,
+            w = w,
+            h = h,
+            glyphSpan = 314f,
+            isContinuousScene = false,
+        )
+
+        val boldCenter = lines[128 * w + 46]
+        val slimCenter = lines[129 * w + 165]
+        var slimLeftWallPeak = 0f
+        var slimRightWallPeak = 0f
+        for (x in 155..162) slimLeftWallPeak = max(slimLeftWallPeak, lines[129 * w + x])
+        for (x in 169..176) slimRightWallPeak = max(slimRightWallPeak, lines[129 * w + x])
+
+        assertTrue("Bold primary glyph interior must hollow (<0.08), was $boldCenter", boldCenter < 0.08f)
+        assertTrue("Slightly slimmer sibling interior must also hollow (<0.08), was $slimCenter", slimCenter < 0.08f)
+        assertTrue("Slim sibling left wall must stay bright (>0.75), was $slimLeftWallPeak", slimLeftWallPeak > 0.75f)
+        assertTrue("Slim sibling right wall must stay bright (>0.75), was $slimRightWallPeak", slimRightWallPeak > 0.75f)
+    }
+
+    @Test
+    fun extractGlyphResultFromPixels_glossyRedButtonWithWhiteLogoExtractsLogoOnly() {
+        val w = 256
+        val h = 256
+        val pixels = IntArray(w * h)
+        val half = 80f
+        val radius = 26f
+        val innerHalf = half - radius
+
+        for (y in 0 until h) {
+            for (x in 0 until w) {
+                val dx = kotlin.math.abs(x - 128f) - innerHalf
+                val dy = kotlin.math.abs(y - 128f) - innerHalf
+                val qx = max(dx, 0f)
+                val qy = max(dy, 0f)
+                val distRounded = kotlin.math.hypot(qx, qy) + kotlin.math.min(max(dx, dy), 0f) - radius
+                if (distRounded <= 0f) {
+                    val inLeftBar = x in 96..110 && y in 92..164
+                    val inRightBar = x in 146..160 && y in 92..164
+                    val inCrossBar = x in 108..148 && y in 121..135
+                    if (inLeftBar || inRightBar || inCrossBar) {
+                        pixels[y * w + x] = argb(255, 250, 250, 250)
+                    } else {
+                        val glossT = ((1f - (y - 48f) / 160f).coerceIn(0f, 1f))
+                        val r = (108 + glossT * 140).toInt().coerceIn(0, 255)
+                        val g = (8 + glossT * glossT * 124).toInt().coerceIn(0, 255)
+                        val b = (10 + glossT * glossT * 126).toInt().coerceIn(0, 255)
+                        pixels[y * w + x] = argb(255, r, g, b)
+                    }
+                } else {
+                    pixels[y * w + x] = argb(255, 245, 245, 245)
+                }
+            }
+        }
+
+        val result = IconStyleRenderer.extractGlyphResultFromPixels(
+            pixels = pixels,
+            w = w,
+            h = h,
+            contrast = 1.15f,
+            invertGlyph = false,
+            isAdaptiveForeground = false,
+        )
+
+        assertFalse("Glossy container with white logo must not fall back to continuous scene", result.isContinuousScene)
+        assertFalse("Glossy red container must be stripped instead of marked as tonal box", result.isTonalSubject)
+        val containerBodyVal = result.mask[128 * w + 64]
+        val containerTopVal = result.mask[64 * w + 128]
+        val logoStrokeLeft = result.mask[128 * w + 103]
+        val logoStrokeCross = result.mask[128 * w + 128]
+        assertTrue("Red glossy button body must be suppressed (<0.08), was $containerBodyVal", containerBodyVal < 0.08f)
+        assertTrue("Red glossy button top sheen must be suppressed (<0.08), was $containerTopVal", containerTopVal < 0.08f)
+        assertTrue("White emblem left stroke must be crisp (>0.85), was $logoStrokeLeft", logoStrokeLeft > 0.85f)
+        assertTrue("White emblem crossbar must be crisp (>0.85), was $logoStrokeCross", logoStrokeCross > 0.85f)
+    }
 }
