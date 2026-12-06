@@ -3550,7 +3550,7 @@ object IconStyleRenderer {
                 procCanvas.drawBitmap(rawBmp, srcRect, Rect(0, 0, innerPx, innerPx), drawPaint)
 
                 if (config.fallbackBw) {
-                    applyChromaAwareFallbackBw(processed, invertGlyph = config.invertGlyph)
+                    applyFlattened2dFallbackBw(processed, invertGlyph = config.invertGlyph)
                 }
 
                 if (config.fallbackTint) {
@@ -5475,8 +5475,58 @@ object IconStyleRenderer {
         }
         if (activeCount < 16 || aMaxX < aMinX || aMaxY < aMinY) return infDist to fallbackRadius
 
-        // 4 contiguous ping-pong passes of edge-preserving 3x3 bilateral smoothing flatten micro-textures while keeping bold boundaries crisp
-        repeat(4) {
+        // Flatten smooth 3D shading into crisp 2D regions before edge extraction when applicable;
+        // otherwise keep 4 bilateral passes for subtle flat graphics and line art.
+        if (Icon2dFlattener.isSmoothlyShaded3dScene(pixels, w, h, active)) {
+            val rawLum = FloatArray(count) { i ->
+                0.299f * rCur[i] + 0.587f * gCur[i] + 0.114f * bCur[i]
+            }
+            val flat = Icon2dFlattener.flatten3dTo2d(pixels, w, h, active, maxClusters = 4)
+            for (y in 1 until h - 1) {
+                val rowOff = y * w
+                for (x in 1 until w - 1) {
+                    val i = rowOff + x
+                    val fc = flat.flatPixels[i]
+                    if (((fc ushr 24) and 0xFF) <= 10 || active[i] <= 0.15f) continue
+                    val fr = ((fc ushr 16) and 0xFF) / 255f
+                    val fg = ((fc ushr 8) and 0xFF) / 255f
+                    val fb = (fc and 0xFF) / 255f
+                    val flatLum = 0.299f * fr + 0.587f * fg + 0.114f * fb
+
+                    var rawNbDiff = 0f
+                    var flatNbDiff = 0f
+                    val centerRawLum = rawLum[i]
+                    for (dy in -1..1) {
+                        val nbRow = (y + dy) * w
+                        for (dx in -1..1) {
+                            if (dx == 0 && dy == 0) continue
+                            val ni = nbRow + x + dx
+                            if (active[ni] <= 0.15f) continue
+                            val dRaw = abs(centerRawLum - rawLum[ni])
+                            if (dRaw > rawNbDiff) rawNbDiff = dRaw
+                            val nfc = flat.flatPixels[ni]
+                            val nfl = 0.299f * (((nfc ushr 16) and 0xFF) / 255f) +
+                                0.587f * (((nfc ushr 8) and 0xFF) / 255f) +
+                                0.114f * ((nfc and 0xFF) / 255f)
+                            val dFlat = abs(flatLum - nfl)
+                            if (dFlat > flatNbDiff) flatNbDiff = dFlat
+                        }
+                    }
+                    if (rawNbDiff > 0.30f && flatNbDiff < rawNbDiff * 0.45f) {
+                        rCur[i] = fr * 0.35f + rCur[i] * 0.65f
+                        gCur[i] = fg * 0.35f + gCur[i] * 0.65f
+                        bCur[i] = fb * 0.35f + bCur[i] * 0.65f
+                    } else {
+                        rCur[i] = fr
+                        gCur[i] = fg
+                        bCur[i] = fb
+                    }
+                }
+            }
+        }
+        val bilateralPasses = if (Icon2dFlattener.isSmoothlyShaded3dScene(pixels, w, h, active)) 1 else 4
+        // Edge-preserving 3x3 bilateral smoothing flattens micro-textures while keeping bold boundaries crisp
+        repeat(bilateralPasses) {
             rCur.copyInto(rTmp)
             gCur.copyInto(gTmp)
             bCur.copyInto(bTmp)
@@ -5941,6 +5991,24 @@ object IconStyleRenderer {
             bmp.recycle()
         }
         val activeSmall = activeAreaMask?.let { downsampleMaskBilinear(it, SAMPLE_SIZE, smallSize) }
+        if (Icon2dFlattener.isSmoothlyShaded3dScene(pixels, smallSize, smallSize, activeSmall)) {
+            val flat = Icon2dFlattener.flatten3dTo2d(pixels, smallSize, smallSize, activeSmall, maxClusters = 6)
+            val toneSmall = FloatArray(pixels.size) { i ->
+                val a = ((pixels[i] ushr 24) and 0xFF) / 255f
+                val area = activeSmall?.get(i) ?: a
+                if (area <= 0.15f) {
+                    0f
+                } else {
+                    val v = flat.flatToneMask[i]
+                    if (invert) (1f - v).coerceIn(0f, 1f) else v
+                }
+            }
+            val upsampled = upsampleMaskBilinear(toneSmall, smallSize, SAMPLE_SIZE)
+            return FloatArray(baseMask.size) { i ->
+                val area = activeAreaMask?.get(i) ?: if (baseMask[i] > 0.02f) 1f else 0f
+                if (area <= 0.01f) 0f else (upsampled[i] * area).coerceIn(0f, 1f)
+            }
+        }
         val toneSmall = FloatArray(pixels.size)
         val isActivePx = BooleanArray(pixels.size)
         val hist = IntArray(256)
@@ -7329,6 +7397,47 @@ object IconStyleRenderer {
         val ramp = 0.11f
         return FloatArray(count) { i ->
             ((mask[i] - cutStart) / ramp).coerceIn(0f, 1f)
+        }
+    }
+
+    private fun applyFlattened2dFallbackBw(bitmap: Bitmap, invertGlyph: Boolean) {
+        val w = bitmap.width
+        val h = bitmap.height
+        if (w <= 4 || h <= 4) {
+            applyChromaAwareFallbackBw(bitmap, invertGlyph)
+            return
+        }
+        val flatSize = min(w, 256)
+        val needScale = w != flatSize || h != flatSize
+        val workBmp = if (needScale) {
+            Bitmap.createScaledBitmap(bitmap, flatSize, flatSize, true)
+        } else {
+            bitmap
+        }
+        try {
+            val workPixels = IntArray(flatSize * flatSize)
+            workBmp.getPixels(workPixels, 0, flatSize, 0, 0, flatSize, flatSize)
+            if (!Icon2dFlattener.isSmoothlyShaded3dScene(workPixels, flatSize, flatSize)) {
+                applyChromaAwareFallbackBw(bitmap, invertGlyph)
+                return
+            }
+            val flat = Icon2dFlattener.flatten3dTo2d(workPixels, flatSize, flatSize, maxClusters = 6)
+            val bwPixels = flat.flatPixels.copyOf()
+            applyChromaAwareFallbackBwFromPixels(bwPixels, invertGlyph)
+            if (!needScale) {
+                bitmap.setPixels(bwPixels, 0, flatSize, 0, 0, flatSize, flatSize)
+            } else {
+                workBmp.setPixels(bwPixels, 0, flatSize, 0, 0, flatSize, flatSize)
+                val dstCanvas = Canvas(bitmap)
+                val clearPaint = Paint(Paint.FILTER_BITMAP_FLAG).apply {
+                    xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC)
+                }
+                dstCanvas.drawBitmap(workBmp, null, Rect(0, 0, w, h), clearPaint)
+            }
+        } finally {
+            if (needScale && workBmp !== bitmap) {
+                workBmp.recycle()
+            }
         }
     }
 

@@ -4289,4 +4289,146 @@ class IconStyleRendererTest {
             rightMaxResidual < 0.18f,
         )
     }
+
+    @Test
+    fun flatten3dTo2d_collapses3dShadedSphereAndGradientSkyIntoFlatRegionsAndSuppressesBackground() {
+        val w = 192
+        val h = 192
+        val pixels = IntArray(w * h)
+        val cx = w / 2f
+        val cy = h / 2f
+        val radius = 48f
+
+        for (y in 0 until h) {
+            val ty = y / (h - 1f)
+            val skyR = (50 + ty * 115).toInt().coerceIn(0, 255)
+            val skyG = (135 + ty * 95).toInt().coerceIn(0, 255)
+            val skyB = (230 + ty * 20).toInt().coerceIn(0, 255)
+            for (x in 0 until w) {
+                val dx = x - cx
+                val dy = y - cy
+                val d = kotlin.math.hypot(dx, dy)
+                if (d <= radius) {
+                    val nx = dx / radius
+                    val ny = dy / radius
+                    val nz = kotlin.math.sqrt((1f - nx * nx - ny * ny).coerceAtLeast(0f))
+                    val diff = (nx * -0.45f + ny * -0.55f + nz * 0.70f).coerceIn(0f, 1f)
+                    val spec = kotlin.math.max(0f, diff - 0.80f) / 0.20f
+                    val r = (120 + diff * 120 + spec * 135).toInt().coerceIn(0, 255)
+                    val g = (30 + diff * 65 + spec * 190).toInt().coerceIn(0, 255)
+                    val b = (25 + diff * 45 + spec * 200).toInt().coerceIn(0, 255)
+                    pixels[y * w + x] = argb(255, r, g, b)
+                } else {
+                    // Subtle soft drop shadow beneath the 3D sphere
+                    val shadowD = kotlin.math.hypot(dx - 8f, dy - 10f)
+                    val shadowMul = if (shadowD < radius * 1.15f) 0.75f else 1f
+                    pixels[y * w + x] = argb(
+                        255,
+                        (skyR * shadowMul).toInt(),
+                        (skyG * shadowMul).toInt(),
+                        (skyB * shadowMul).toInt(),
+                    )
+                }
+            }
+        }
+
+        assertTrue(Icon2dFlattener.isSmoothlyShaded3dScene(pixels, w, h))
+        val flat = Icon2dFlattener.flatten3dTo2d(pixels, w, h, maxClusters = 6)
+        assertTrue("Expected <= 6 quantized colors, got ${flat.paletteRgb.size}", flat.paletteRgb.size <= 6)
+
+        var skySum = 0f
+        var skyCnt = 0
+        var centerSum = 0f
+        var centerCnt = 0
+        for (y in 0 until h) {
+            for (x in 0 until w) {
+                val d = kotlin.math.hypot(x - cx, y - cy)
+                val v = flat.flatToneMask[y * w + x]
+                if (d > 78f) {
+                    skySum += v
+                    skyCnt++
+                } else if (d < 30f) {
+                    centerSum += v
+                    centerCnt++
+                }
+            }
+        }
+        val skyMean = skySum / skyCnt
+        val centerMean = centerSum / centerCnt
+        val cornerLabel = flat.labels[10 * w + 10]
+        assertTrue("Corner sky cluster must be marked background", cornerLabel >= 0 && flat.isBackgroundCluster[cornerLabel])
+        assertTrue("Sky background tone must be suppressed (<0.12), was $skyMean", skyMean < 0.12f)
+        assertTrue("Foreground sphere tone must remain bright (>0.55), was $centerMean", centerMean > 0.55f)
+    }
+
+    @Test
+    fun computeColorSceneGlyphLinesFromPixels_3dShadedObjectEliminatesInteriorShadingNoiseWhileKeepingOuterContour() {
+        val w = 256
+        val h = 256
+        val pixels = IntArray(w * h)
+        val cx = w / 2f
+        val cy = h / 2f
+        val radius = 68f
+
+        for (y in 0 until h) {
+            val ty = y / (h - 1f)
+            val bgR = (35 + ty * 60).toInt()
+            val bgG = (55 + ty * 75).toInt()
+            val bgB = (95 + ty * 85).toInt()
+            for (x in 0 until w) {
+                val dx = x - cx
+                val dy = y - cy
+                val d = kotlin.math.hypot(dx, dy)
+                if (d <= radius) {
+                    val nx = dx / radius
+                    val ny = dy / radius
+                    val nz = kotlin.math.sqrt((1f - nx * nx - ny * ny).coerceAtLeast(0f))
+                    val diff = (nx * -0.4f + ny * -0.5f + nz * 0.76f).coerceIn(0f, 1f)
+                    val spec = kotlin.math.max(0f, diff - 0.85f) / 0.15f
+                    val r = (140 + diff * 95 + spec * 90).toInt().coerceIn(0, 255)
+                    val g = (85 + diff * 95 + spec * 120).toInt().coerceIn(0, 255)
+                    val b = (20 + diff * 60 + spec * 160).toInt().coerceIn(0, 255)
+                    pixels[y * w + x] = argb(255, r, g, b)
+                } else {
+                    pixels[y * w + x] = argb(255, bgR, bgG, bgB)
+                }
+            }
+        }
+
+        val out = IconStyleRenderer.computeColorSceneGlyphLinesFromPixels(pixels, w, h)
+        var maxBoundary = 0f
+        var interiorSum = 0f
+        var interiorCnt = 0
+        for (y in 0 until h) {
+            for (x in 0 until w) {
+                val d = kotlin.math.hypot(x - cx, y - cy)
+                val v = out[y * w + x]
+                if (d in 64f..72f && v > maxBoundary) {
+                    maxBoundary = v
+                }
+                if (d < 46f) {
+                    interiorSum += v
+                    interiorCnt++
+                }
+            }
+        }
+        val interiorMean = interiorSum / interiorCnt
+        assertTrue("Outer 3D object contour must be crisp (>0.70), was $maxBoundary", maxBoundary > 0.70f)
+        assertTrue("Interior 3D shading must flatten cleanly without noise (<0.12), was $interiorMean", interiorMean < 0.12f)
+    }
+
+    @Test
+    fun flatten3dTo2d_preservesSimpleFlatIconWithoutDetecting3dShading() {
+        val w = 128
+        val h = 128
+        val pixels = IntArray(w * h)
+        for (y in 0 until h) {
+            for (x in 0 until w) {
+                val inCross = (kotlin.math.abs(x - 64) <= 10 && y in 28..100) ||
+                    (kotlin.math.abs(y - 64) <= 10 && x in 28..100)
+                pixels[y * w + x] = if (inCross) argb(255, 250, 250, 250) else argb(255, 20, 45, 110)
+            }
+        }
+        assertFalse(Icon2dFlattener.isSmoothlyShaded3dScene(pixels, w, h))
+    }
 }
