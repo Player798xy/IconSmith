@@ -9,9 +9,9 @@ An on-device Android icon pack compiler and studio (`v1.4.3 Beta`) built with Ko
 
 ## Screenshots
 
-| Classic | Dot Matrix | Glyph Line | App Inspector |
-| :---: | :---: | :---: | :---: |
-| <img src="docs/assets/screenshots/shot-library.webp" width="180" alt="IconSmith Classic Library"> | <img src="docs/assets/screenshots/shot-dotmatrix.webp" width="180" alt="IconSmith Dot Matrix"> | <img src="docs/assets/screenshots/shot-glyphline.webp" width="180" alt="IconSmith Glyph Line"> | <img src="docs/assets/screenshots/shot-inspector.webp" width="180" alt="IconSmith App Inspector"> |
+| Classic | 3D Depth | Dot Matrix | Glyph Line | App Inspector |
+| :---: | :---: | :---: | :---: | :---: |
+| <img src="docs/assets/screenshots/shot-library.webp" width="155" alt="IconSmith Classic Library"> | <img src="docs/assets/screenshots/shot-3ddepth.webp" width="155" alt="IconSmith 3D Depth"> | <img src="docs/assets/screenshots/shot-dotmatrix.webp" width="155" alt="IconSmith Dot Matrix"> | <img src="docs/assets/screenshots/shot-glyphline.webp" width="155" alt="IconSmith Glyph Line"> | <img src="docs/assets/screenshots/shot-inspector.webp" width="155" alt="IconSmith App Inspector"> |
 
 ## Highlights
 
