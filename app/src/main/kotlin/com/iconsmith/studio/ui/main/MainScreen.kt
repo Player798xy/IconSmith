@@ -57,6 +57,9 @@ import androidx.compose.material.icons.outlined.Compare
 import androidx.compose.material.icons.outlined.FolderZip
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
@@ -70,6 +73,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -85,6 +89,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -93,18 +98,21 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
+import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
+import com.iconsmith.studio.distribution.AppUpdateInfo
 import com.iconsmith.studio.engine.IconStyleMode
 import com.iconsmith.studio.ui.components.AppInspectorSheet
 import com.iconsmith.studio.ui.components.ApplyGuideSheet
@@ -546,6 +554,81 @@ fun MainScreen(
             onDismiss = { viewModel.setShowApplyGuide(false) },
         )
     }
+
+    val visibleUpdate = state.visibleUpdate
+    if (visibleUpdate != null) {
+        UpdateAvailableDialog(
+            update = visibleUpdate,
+            onDownload = {
+                viewModel.dismissUpdatePrompt()
+                try {
+                    val intent = Intent(Intent.ACTION_VIEW, visibleUpdate.downloadUrl.toUri()).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    context.startActivity(intent)
+                } catch (_: Throwable) {
+                    coroutineScope.launch {
+                        snackbarHostState.showSnackbar("Download update at ${visibleUpdate.downloadUrl}")
+                    }
+                }
+            },
+            onDismiss = viewModel::dismissUpdatePrompt,
+        )
+    }
+}
+
+@Composable
+private fun UpdateAvailableDialog(
+    update: AppUpdateInfo,
+    onDownload: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = SurfaceContainer,
+        titleContentColor = InkPrimary,
+        textContentColor = InkSecondary,
+        shape = RoundedCornerShape(24.dp),
+        title = {
+            Text(
+                text = "Update available (${update.latestVersion})",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = InkPrimary,
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "A newer version of IconSmith is available on GitHub Releases.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = InkSecondary,
+                )
+                Text(
+                    text = update.downloadUrl,
+                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                    color = InkMuted,
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onDownload,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = StudioAccentRed,
+                    contentColor = Color.White,
+                ),
+                shape = RoundedCornerShape(999.dp),
+            ) {
+                Text("Download")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Later", color = InkSecondary)
+            }
+        },
+    )
 }
 
 @Composable

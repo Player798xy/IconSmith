@@ -1,16 +1,21 @@
 package com.iconsmith.studio.ui.main
 
 import android.app.Application
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.drawable.Drawable
+import android.os.Build
 import android.util.LruCache
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.iconsmith.studio.data.InstalledAppInfo
 import com.iconsmith.studio.data.InstalledAppsRepository
+import com.iconsmith.studio.distribution.AppUpdateChecker
+import com.iconsmith.studio.distribution.AppUpdateInfo
 import com.iconsmith.studio.distribution.PackDistributionResult
 import com.iconsmith.studio.distribution.PackDistributor
 import com.iconsmith.studio.distribution.PlatformDistributorFactory
+import com.iconsmith.studio.distribution.PlatformUpdateCheckerFactory
 import com.iconsmith.studio.engine.IconShape
 import com.iconsmith.studio.engine.IconColorMath
 import com.iconsmith.studio.engine.IconStyleConfig
@@ -57,7 +62,11 @@ data class IconStudioUiState(
     val isDiagnosticUnlocked: Boolean = false,
     val isDiagnosticSelectionMode: Boolean = false,
     val selectedDiagnosticComponents: Set<String> = emptySet(),
+    val availableUpdate: AppUpdateInfo? = null,
+    val updateBannerDismissed: Boolean = false,
 ) {
+    val visibleUpdate: AppUpdateInfo?
+        get() = availableUpdate?.takeIf { !updateBannerDismissed }
     val filteredApps: List<InstalledAppInfo>
         get() = if (searchQuery.isBlank()) {
             apps
@@ -153,6 +162,7 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
 
     private val repository = InstalledAppsRepository(application)
     val distributor: PackDistributor = PlatformDistributorFactory.create()
+    private val updateChecker: AppUpdateChecker = PlatformUpdateCheckerFactory.create()
 
     private val _uiState = MutableStateFlow(IconStudioUiState())
     val uiState: StateFlow<IconStudioUiState> = _uiState.asStateFlow()
@@ -171,6 +181,45 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
 
     init {
         refreshInstalledApps()
+        checkForAppUpdate()
+    }
+
+    fun checkForAppUpdate() {
+        viewModelScope.launch {
+            try {
+                val info = withContext(Dispatchers.IO) {
+                    val currentVersion = resolveInstalledVersionName() ?: return@withContext null
+                    updateChecker.checkForUpdate(currentVersion)
+                }
+                if (info != null) {
+                    _uiState.update { it.copy(availableUpdate = info) }
+                }
+            } catch (t: Throwable) {
+                if (t is CancellationException) throw t
+            }
+        }
+    }
+
+    fun dismissUpdatePrompt() {
+        _uiState.update { it.copy(updateBannerDismissed = true) }
+    }
+
+    private fun resolveInstalledVersionName(): String? {
+        val app = getApplication<Application>()
+        return try {
+            val pkgInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                app.packageManager.getPackageInfo(
+                    app.packageName,
+                    PackageManager.PackageInfoFlags.of(0L),
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                app.packageManager.getPackageInfo(app.packageName, 0)
+            }
+            pkgInfo.versionName
+        } catch (_: Throwable) {
+            null
+        }
     }
 
     fun refreshInstalledApps() {

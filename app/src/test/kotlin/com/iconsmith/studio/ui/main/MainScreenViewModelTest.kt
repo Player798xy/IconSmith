@@ -2,6 +2,8 @@ package com.iconsmith.studio.ui.main
 
 import com.iconsmith.studio.data.InstalledAppInfo
 import com.iconsmith.studio.data.InstalledAppsRepository
+import com.iconsmith.studio.distribution.AppUpdateInfo
+import com.iconsmith.studio.distribution.AppVersionComparator
 import com.iconsmith.studio.ui.components.ApplyGuideTarget
 import com.iconsmith.studio.ui.components.buildGuideSteps
 import com.iconsmith.studio.ui.components.detectDefaultGuideTarget
@@ -360,5 +362,64 @@ class MainScreenViewModelTest {
         assertEquals("5 selected apps", InstalledAppsRepository.formatDiagnosticScopeLabel(5, 50))
         assertEquals("1 app", InstalledAppsRepository.formatDiagnosticScopeLabel(1, 1))
         assertEquals("50 apps", InstalledAppsRepository.formatDiagnosticScopeLabel(50, 50))
+    }
+
+    @Test
+    fun appVersionComparator_detectsNewerReleaseAndRejectsEqualOrOlder() {
+        assertTrue(AppVersionComparator.isNewerVersion("1.4.2-sideload", "v1.4.3"))
+        assertTrue(AppVersionComparator.isNewerVersion("1.4.2-sideload", "v1.4.10"))
+        assertTrue(AppVersionComparator.isNewerVersion("1.4.2", "v2.0.0 (beta)"))
+        assertFalse(AppVersionComparator.isNewerVersion("1.4.2-sideload", "v1.4.2"))
+        assertFalse(AppVersionComparator.isNewerVersion("1.4.2", "v1.4.1"))
+    }
+
+    @Test
+    fun parseGitHubReleaseJson_parsesLatestReleaseAndPreReleaseArrayAndSanitizesUrls() {
+        val latestJson = """
+            {
+              "tag_name": "v1.4.3",
+              "draft": false,
+              "html_url": "https://github.com/Player798xy/IconSmith/releases/tag/v1.4.3",
+              "body": "Cleaner 3D flattening"
+            }
+        """.trimIndent()
+        val parsedLatest = AppVersionComparator.parseGitHubReleaseJson(latestJson, "1.4.2-sideload")
+        assertEquals("v1.4.3", parsedLatest?.latestVersion)
+        assertEquals("https://github.com/Player798xy/IconSmith/releases/tag/v1.4.3", parsedLatest?.downloadUrl)
+
+        val arrayWithDraftJson = """
+            [
+              {
+                "tag_name": "v9.9.9",
+                "draft": true,
+                "html_url": "https://github.com/Player798xy/IconSmith/releases/tag/v9.9.9"
+              },
+              {
+                "tag_name": "1.5.0-beta",
+                "draft": false,
+                "prerelease": true,
+                "html_url": "https://evil.example/fake.apk"
+              }
+            ]
+        """.trimIndent()
+        val parsedPre = AppVersionComparator.parseGitHubReleaseJson(arrayWithDraftJson, "1.4.2")
+        assertEquals("v1.5.0-beta", parsedPre?.latestVersion)
+        assertEquals(AppVersionComparator.RELEASES_FALLBACK_URL, parsedPre?.downloadUrl)
+
+        val olderJson = """{"tag_name": "v1.4.2", "draft": false}"""
+        assertEquals(null, AppVersionComparator.parseGitHubReleaseJson(olderJson, "1.4.2-sideload"))
+    }
+
+    @Test
+    fun uiStateVisibleUpdate_respectsDismissalFlag() {
+        val info = AppUpdateInfo(
+            latestVersion = "v1.4.3",
+            downloadUrl = "https://github.com/Player798xy/IconSmith/releases/tag/v1.4.3",
+        )
+        val initial = IconStudioUiState(availableUpdate = info)
+        assertEquals(info, initial.visibleUpdate)
+
+        val dismissed = initial.copy(updateBannerDismissed = true)
+        assertEquals(null, dismissed.visibleUpdate)
     }
 }

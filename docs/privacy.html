@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=1.4.4">
+  <link rel="stylesheet" href="styles.css?v=1.4.5">
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -48,16 +48,16 @@
           <p class="section-kicker">Legal &amp; Privacy</p>
           <h1 class="hero-title legal-title">Privacy &amp; Notices</h1>
           <p class="section-lead">
-            Last updated: December 4, 2026 &middot; IconSmith (v1.4.0 Beta, actively improving) processes your icons locally on your Android device with zero accounts, servers, or trackers.
+            Last updated: December 6, 2026 &middot; IconSmith (v1.4.2 Beta, actively improving) processes your icons locally on your Android device with zero accounts, analytics, or trackers.
           </p>
         </div>
 
         <div class="legal-stack">
           <article class="editorial-card legal-card">
             <span class="mono-tag">01 / ANDROID APP</span>
-            <h2>Zero Data Collection &amp; Offline Operation</h2>
+            <h2>Zero Data Collection &amp; On-Device Processing</h2>
             <p>
-              IconSmith does <strong>not</strong> declare the <code>INTERNET</code> permission in either its standard or sideload Android manifests. Everything runs strictly on-device with no analytics, no telemetry, and no crash uploads.
+              Everything in IconSmith runs strictly on-device with no accounts, analytics, telemetry, or crash uploads. The <code>play</code> edition declares <strong>no <code>INTERNET</code> permission</strong>. The <code>sideload</code> edition declares <code>INTERNET</code> <strong>solely</strong> for a read-only HTTPS GET check against GitHub Releases (<code>api.github.com/repos/Player798xy/IconSmith/releases/latest</code>, with <code>/releases?per_page=1</code> fallback) on launch to notify you when a newer version is available &mdash; no user or device data is sent.
             </p>
             <ul>
               <li><strong>Installed app queries:</strong> Uses Android <code>&lt;queries&gt;</code> for launcher icons (<code>MAIN</code> / <code>LAUNCHER</code>) and Samsung Good Lock / Theme Park locally on your phone solely to read app icons, render previews, and guide pack installation.</li>
