@@ -20,12 +20,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowForward
-import androidx.compose.material.icons.outlined.Image
-import androidx.compose.material.icons.outlined.PushPin
-import androidx.compose.material.icons.outlined.RestartAlt
-import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -187,7 +181,7 @@ fun AppInspectorSheet(
                     ) {
                         PreviewIconColumn(bitmap = origBitmap, label = "Original", inkColor = stageInk)
                         Icon(
-                            imageVector = Icons.AutoMirrored.Outlined.ArrowForward,
+                            imageVector = StudioIcons.ArrowForward,
                             contentDescription = null,
                             tint = stageInk.copy(alpha = 0.6f),
                             modifier = Modifier.size(20.dp),
@@ -216,25 +210,25 @@ fun AppInspectorSheet(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 TonalActionButton(
-                    icon = Icons.Outlined.Image,
+                    icon = StudioIcons.Image,
                     label = "Save",
                     onClick = onSavePng,
                     modifier = Modifier.weight(1f),
                 )
                 TonalActionButton(
-                    icon = Icons.Outlined.Share,
+                    icon = StudioIcons.Share,
                     label = "Share",
                     onClick = onSharePng,
                     modifier = Modifier.weight(1f),
                 )
                 TonalActionButton(
-                    icon = Icons.Outlined.PushPin,
+                    icon = StudioIcons.PushPin,
                     label = "Pin",
                     onClick = onPinShortcut,
                     modifier = Modifier.weight(1f),
                 )
                 TonalActionButton(
-                    icon = Icons.Outlined.RestartAlt,
+                    icon = StudioIcons.RestartAlt,
                     label = "Reset",
                     enabled = isOverridden,
                     accent = isOverridden,

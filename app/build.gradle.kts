@@ -12,7 +12,7 @@ val keystoreProperties = Properties().apply {
   }
 }
 
-val appVersionName = "1.5.0"
+val appVersionName = "1.6.0"
 
 android {
   namespace = "com.iconsmith.studio"
@@ -21,7 +21,7 @@ android {
     applicationId = "com.iconsmith.studio"
     minSdk = 26
     targetSdk = 36
-    versionCode = 23
+    versionCode = 24
     versionName = appVersionName
   }
 
@@ -61,9 +61,8 @@ android {
       if (releaseSigning.storeFile?.isFile == true) {
         signingConfig = releaseSigning
       }
-      // Keep R8 minification disabled unless on-device verification confirms
-      // apksig ASN.1 reflection, Compose, and Navigation3 serialization stay intact.
-      isMinifyEnabled = false
+      isMinifyEnabled = true
+      isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
     }
   }
@@ -116,7 +115,6 @@ dependencies {
   implementation(libs.androidx.compose.ui)
   implementation(libs.androidx.compose.ui.tooling.preview)
   implementation(libs.androidx.compose.material3)
-  implementation(libs.androidx.compose.material.icons.extended)
   "sideloadImplementation"(libs.android.apksig)
   // Tooling
   debugImplementation(libs.androidx.compose.ui.tooling)

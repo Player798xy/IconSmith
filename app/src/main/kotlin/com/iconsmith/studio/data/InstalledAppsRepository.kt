@@ -41,7 +41,10 @@ import java.io.File
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 import java.util.Locale
+import java.util.concurrent.Callable
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import kotlin.math.roundToInt
@@ -52,6 +55,7 @@ data class InstalledAppInfo(
     val activityName: String,
     val componentInfo: String,
     val drawableName: String,
+    val lastUpdateTime: Long = 0L,
 )
 
 class InstalledAppsRepository(private val context: Context) {
@@ -93,9 +97,12 @@ class InstalledAppsRepository(private val context: Context) {
     }
 
     private val pm: PackageManager = context.packageManager
-    private val drawableCache = ConcurrentHashMap<String, Drawable>()
+    private val drawableCache = LruCache<String, Drawable>(64)
     private val drawableSourceCache = ConcurrentHashMap<String, String>()
-    private val cleanResourcesCache = ConcurrentHashMap<String, Resources>()
+    private val cleanResourcesCache = LruCache<String, Resources>(24)
+    private val renderedCacheDir: File by lazy {
+        File(context.cacheDir, RENDERED_CACHE_DIR_NAME).apply { mkdirs() }
+    }
     // Bound extraction cache by memory (12 MB) using compact 1-byte/px masks (~24-48 apps max).
     private val extractionCache = object : LruCache<String, CachedGlyphExtraction>(12 * 1024) {
         override fun sizeOf(key: String, value: CachedGlyphExtraction): Int = value.sizeKb
@@ -106,6 +113,68 @@ class InstalledAppsRepository(private val context: Context) {
         private const val GENERATED_PACK_PACKAGE = "com.iconsmith.autopack"
         private const val SHORTCUT_ICON_SIZE = 192
         internal const val DIAGNOSTIC_ROWS_PER_SHEET = 12
+        internal const val RENDERED_CACHE_DIR_NAME = "rendered_icon_cache_v1"
+        internal const val DEFAULT_DISK_CACHE_MAX_BYTES = 48L * 1024L * 1024L
+        internal const val DEFAULT_DISK_CACHE_TARGET_BYTES = 32L * 1024L * 1024L
+        private const val STREAM_BUFFER_SIZE = 16 * 1024
+
+        internal fun renderedIconCacheKey(
+            app: InstalledAppInfo,
+            config: IconStyleConfig,
+            outputSize: Int,
+        ): String {
+            val signature = buildString(256) {
+                append("v1|")
+                append(app.componentInfo).append('|')
+                append(app.lastUpdateTime).append('|')
+                append(outputSize).append('|')
+                append(config.mode.name).append('|')
+                append(config.shape.name).append('|')
+                append(config.sceneShape.name).append('|')
+                append(config.bgColor).append('|')
+                append(config.glyphColor).append('|')
+                append(config.contrast).append('|')
+                append(config.dotGridSize).append('|')
+                append(config.iconScale).append('|')
+                append(config.glyphScale).append('|')
+                append(config.invertGlyph).append('|')
+                append(config.depthEffect).append('|')
+                append(config.redAccent).append('|')
+                append(config.subtleBorder).append('|')
+                append(config.glyphLineClassicFallback)
+            }
+            val digest = MessageDigest.getInstance("SHA-256")
+                .digest(signature.toByteArray(StandardCharsets.UTF_8))
+            return buildString(24) {
+                for (i in 0 until 12) {
+                    val b = digest[i].toInt() and 0xFF
+                    append(((b ushr 4) and 0xF).toString(16))
+                    append((b and 0xF).toString(16))
+                }
+            }
+        }
+
+        internal fun pruneRenderedDiskCacheDir(
+            cacheDir: File,
+            maxBytes: Long = DEFAULT_DISK_CACHE_MAX_BYTES,
+            targetBytes: Long = DEFAULT_DISK_CACHE_TARGET_BYTES,
+        ) {
+            if (!cacheDir.isDirectory) return
+            val files = cacheDir.listFiles()?.filter { it.isFile } ?: return
+            var totalBytes = 0L
+            for (file in files) {
+                totalBytes += file.length()
+            }
+            if (totalBytes <= maxBytes) return
+            val sortedOldestFirst = files.sortedBy { it.lastModified() }
+            for (file in sortedOldestFirst) {
+                if (totalBytes <= targetBytes) break
+                val len = file.length()
+                if (file.delete()) {
+                    totalBytes -= len
+                }
+            }
+        }
 
         internal fun isAndroidBinaryXmlHeader(header: ByteArray, length: Int): Boolean =
             length >= 4 &&
@@ -192,9 +261,9 @@ class InstalledAppsRepository(private val context: Context) {
     }
 
     fun loadLaunchableApps(): List<InstalledAppInfo> {
-        drawableCache.clear()
+        drawableCache.evictAll()
         drawableSourceCache.clear()
-        cleanResourcesCache.clear()
+        cleanResourcesCache.evictAll()
         extractionCache.evictAll()
 
         val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
@@ -207,6 +276,7 @@ class InstalledAppsRepository(private val context: Context) {
 
         val seenComponents = HashSet<String>()
         val usedDrawableNames = HashSet<String>()
+        val packageUpdateTimes = HashMap<String, Long>(resolveInfos.size)
         val result = ArrayList<InstalledAppInfo>(resolveInfos.size)
 
         val sorted = resolveInfos.sortedBy {
@@ -230,10 +300,19 @@ class InstalledAppsRepository(private val context: Context) {
                 drawableName = "${baseName}_$suffix"
                 suffix++
             }
-            val resolved = loadRawUnframedDrawableWithSource(act)
-            val drawable = resolved?.first ?: ri.loadIcon(pm)
-            drawableCache[componentKey] = drawable
-            drawableSourceCache[componentKey] = resolved?.second ?: "ri-fallback"
+            val lastUpdateTime = packageUpdateTimes.getOrPut(pkg) {
+                try {
+                    val pkgInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        pm.getPackageInfo(pkg, PackageManager.PackageInfoFlags.of(0L))
+                    } else {
+                        @Suppress("DEPRECATION")
+                        pm.getPackageInfo(pkg, 0)
+                    }
+                    pkgInfo.lastUpdateTime
+                } catch (_: Exception) {
+                    0L
+                }
+            }
 
             result.add(
                 InstalledAppInfo(
@@ -242,6 +321,7 @@ class InstalledAppsRepository(private val context: Context) {
                     activityName = cls,
                     componentInfo = componentKey,
                     drawableName = drawableName,
+                    lastUpdateTime = lastUpdateTime,
                 ),
             )
         }
@@ -249,29 +329,32 @@ class InstalledAppsRepository(private val context: Context) {
     }
 
     fun getOriginalDrawable(app: InstalledAppInfo): Drawable? {
-        drawableCache[app.componentInfo]?.let { return cloneDrawable(it) }
-        return try {
-            val component = ComponentName(app.packageName, app.activityName)
+        drawableCache.get(app.componentInfo)?.let { return cloneDrawable(it) }
+        val component = ComponentName(app.packageName, app.activityName)
+        val rawResolved = try {
             val act = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 pm.getActivityInfo(component, PackageManager.ComponentInfoFlags.of(0L))
             } else {
                 @Suppress("DEPRECATION")
                 pm.getActivityInfo(component, 0)
             }
-            loadRawUnframedDrawableWithSource(act)?.let { (loaded, source) ->
-                val stored = drawableCache.putIfAbsent(app.componentInfo, loaded) ?: loaded
-                drawableSourceCache.putIfAbsent(app.componentInfo, source)
-                cloneDrawable(stored)
-            }
+            loadRawUnframedDrawableWithSource(act)
         } catch (_: Exception) {
-            try {
-                val fallback = pm.getActivityIcon(ComponentName(app.packageName, app.activityName))
-                val stored = drawableCache.putIfAbsent(app.componentInfo, fallback) ?: fallback
-                drawableSourceCache.putIfAbsent(app.componentInfo, "pm-activity-fallback")
-                cloneDrawable(stored)
-            } catch (_: Exception) {
-                null
-            }
+            null
+        }
+        if (rawResolved != null) {
+            val (loaded, source) = rawResolved
+            drawableCache.put(app.componentInfo, loaded)
+            drawableSourceCache[app.componentInfo] = source
+            return cloneDrawable(loaded)
+        }
+        return try {
+            val fallback = pm.getActivityIcon(component)
+            drawableCache.put(app.componentInfo, fallback)
+            drawableSourceCache[app.componentInfo] = "pm-activity-fallback"
+            cloneDrawable(fallback)
+        } catch (_: Exception) {
+            null
         }
     }
 
@@ -283,7 +366,7 @@ class InstalledAppsRepository(private val context: Context) {
      * APIs so split APKs and shared libraries (e.g. Trichrome) resolve cleanly without OEM icon frames.
      */
     private fun getCleanApkResources(appInfo: ApplicationInfo): Resources? {
-        cleanResourcesCache[appInfo.packageName]?.let { return it }
+        cleanResourcesCache.get(appInfo.packageName)?.let { return it }
 
         val dayXxxhdpiConfig = Configuration(context.resources.configuration).apply {
             uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or Configuration.UI_MODE_NIGHT_NO
@@ -309,7 +392,8 @@ class InstalledAppsRepository(private val context: Context) {
         }
 
         if (cleanRes != null) {
-            return cleanResourcesCache.putIfAbsent(appInfo.packageName, cleanRes) ?: cleanRes
+            cleanResourcesCache.put(appInfo.packageName, cleanRes)
+            return cleanRes
         }
         return null
     }
@@ -645,6 +729,8 @@ class InstalledAppsRepository(private val context: Context) {
 
     fun clearMemoryCaches() {
         extractionCache.evictAll()
+        drawableCache.evictAll()
+        cleanResourcesCache.evictAll()
     }
 
     private fun renderWithCachedExtraction(
@@ -681,6 +767,77 @@ class InstalledAppsRepository(private val context: Context) {
             invertGlyph = config.invertGlyph,
         )
         return IconStyleRenderer.composeIconBitmap(drawable, extraction, config, outputSize = size)
+    }
+
+    fun getOrRenderExportPngFile(
+        app: InstalledAppInfo,
+        config: IconStyleConfig,
+        size: Int = IconStyleRenderer.OUTPUT_SIZE,
+    ): File? {
+        val cacheKey = renderedIconCacheKey(app, config, size)
+        val cacheFile = File(renderedCacheDir, "$cacheKey.png")
+        if (cacheFile.isFile && cacheFile.length() > 0L) {
+            cacheFile.setLastModified(System.currentTimeMillis())
+            return cacheFile
+        }
+        val bmp = renderForExport(app, config, size) ?: return null
+        val pngBytes = encodeBitmapToPngAndRecycle(bmp)
+        renderedCacheDir.mkdirs()
+        @Suppress("DEPRECATION")
+        val tmpFile = File(renderedCacheDir, "${cacheFile.name}.${Thread.currentThread().id}.tmp")
+        try {
+            tmpFile.writeBytes(pngBytes)
+            if (cacheFile.exists()) {
+                cacheFile.delete()
+            }
+            if (!tmpFile.renameTo(cacheFile)) {
+                tmpFile.copyTo(cacheFile, overwrite = true)
+                tmpFile.delete()
+            }
+        } finally {
+            tmpFile.delete()
+        }
+        return cacheFile
+    }
+
+    fun pruneRenderedDiskCache(
+        maxBytes: Long = DEFAULT_DISK_CACHE_MAX_BYTES,
+        targetBytes: Long = DEFAULT_DISK_CACHE_TARGET_BYTES,
+    ) {
+        pruneRenderedDiskCacheDir(renderedCacheDir, maxBytes = maxBytes, targetBytes = targetBytes)
+    }
+
+    fun renderPackEntriesInParallel(
+        apps: List<InstalledAppInfo>,
+        globalConfig: IconStyleConfig,
+        perAppOverrides: Map<String, IconStyleConfig>,
+        size: Int = IconStyleRenderer.OUTPUT_SIZE,
+        onProgress: (completed: Int, total: Int, app: InstalledAppInfo) -> Unit,
+    ): List<Pair<InstalledAppInfo, File>> {
+        if (apps.isEmpty()) return emptyList()
+        val threads = Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
+        val executor = Executors.newFixedThreadPool(threads)
+        val completed = AtomicInteger(0)
+        return try {
+            val futures = apps.map { app ->
+                executor.submit(
+                    Callable<Pair<InstalledAppInfo, File>?> {
+                        val result = try {
+                            val cfg = perAppOverrides[app.componentInfo] ?: globalConfig
+                            getOrRenderExportPngFile(app, cfg, size)?.let { app to it }
+                        } catch (_: Throwable) {
+                            null
+                        }
+                        val done = completed.incrementAndGet()
+                        onProgress(done, apps.size, app)
+                        result
+                    },
+                )
+            }
+            futures.mapNotNull { it.get() }
+        } finally {
+            executor.shutdownNow()
+        }
     }
 
     fun exportSingleIconPng(
@@ -759,37 +916,48 @@ class InstalledAppsRepository(private val context: Context) {
         perAppOverrides: Map<String, IconStyleConfig>,
         onProgress: (Int, Int) -> Unit,
     ): File {
+        clearMemoryCaches()
+        val renderedEntries = renderPackEntriesInParallel(
+            apps = apps,
+            globalConfig = globalConfig,
+            perAppOverrides = perAppOverrides,
+            size = IconStyleRenderer.OUTPUT_SIZE,
+        ) { done, total, _ ->
+            onProgress(done, total)
+        }
         val outputDir = File(context.filesDir, "generated_packs").apply { mkdirs() }
         val zipFile = File(outputDir, "iconsmith_pack.zip")
         val appfilter = StringBuilder("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<resources>\n")
+        val buffer = ByteArray(STREAM_BUFFER_SIZE)
 
-        return writeFileAtomically(zipFile) { tmpZip ->
-            ZipOutputStream(tmpZip.outputStream().buffered()).use { zos ->
-                for ((index, app) in apps.withIndex()) {
-                    onProgress(index + 1, apps.size)
-                    val png = try {
-                        val cfg = perAppOverrides[app.componentInfo] ?: globalConfig
-                        val bmp = renderForExport(app, cfg, IconStyleRenderer.OUTPUT_SIZE) ?: continue
-                        encodeBitmapToPngAndRecycle(bmp)
-                    } catch (_: Throwable) {
-                        continue
+        return try {
+            writeFileAtomically(zipFile) { tmpZip ->
+                ZipOutputStream(tmpZip.outputStream().buffered()).use { zos ->
+                    for ((app, pngFile) in renderedEntries) {
+                        zos.putNextEntry(ZipEntry("icons/${app.drawableName}.png"))
+                        pngFile.inputStream().use { input ->
+                            while (true) {
+                                val read = input.read(buffer)
+                                if (read <= 0) break
+                                zos.write(buffer, 0, read)
+                            }
+                        }
+                        zos.closeEntry()
+
+                        appfilter.append("  <item component=\"")
+                            .append(escapeXml(app.componentInfo))
+                            .append("\" drawable=\"")
+                            .append(escapeXml(app.drawableName))
+                            .append("\" />\n")
                     }
-
-                    zos.putNextEntry(ZipEntry("icons/${app.drawableName}.png"))
-                    zos.write(png)
+                    appfilter.append("</resources>\n")
+                    zos.putNextEntry(ZipEntry("appfilter.xml"))
+                    zos.write(appfilter.toString().toByteArray(StandardCharsets.UTF_8))
                     zos.closeEntry()
-
-                    appfilter.append("  <item component=\"")
-                        .append(escapeXml(app.componentInfo))
-                        .append("\" drawable=\"")
-                        .append(escapeXml(app.drawableName))
-                        .append("\" />\n")
                 }
-                appfilter.append("</resources>\n")
-                zos.putNextEntry(ZipEntry("appfilter.xml"))
-                zos.write(appfilter.toString().toByteArray(StandardCharsets.UTF_8))
-                zos.closeEntry()
             }
+        } finally {
+            pruneRenderedDiskCache()
         }
     }
 

@@ -37,11 +37,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.BookmarkAdd
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Download
-import androidx.compose.material.icons.outlined.Upload
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -353,7 +348,7 @@ fun StyleTabContent(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             Icon(
-                                imageVector = Icons.Outlined.BookmarkAdd,
+                                imageVector = StudioIcons.BookmarkAdd,
                                 contentDescription = null,
                                 tint = StudioAccentRed,
                                 modifier = Modifier.size(16.dp),
@@ -411,7 +406,7 @@ fun StyleTabContent(
                                         modifier = Modifier.size(22.dp),
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Outlined.Close,
+                                            imageVector = StudioIcons.Close,
                                             contentDescription = "Delete ${preset.name}",
                                             tint = InkMuted,
                                             modifier = Modifier.size(14.dp),
@@ -442,7 +437,7 @@ fun StyleTabContent(
                         ),
                     ) {
                         Icon(
-                            imageVector = Icons.Outlined.Upload,
+                            imageVector = StudioIcons.Upload,
                             contentDescription = null,
                             modifier = Modifier.size(17.dp),
                         )
@@ -466,7 +461,7 @@ fun StyleTabContent(
                         ),
                     ) {
                         Icon(
-                            imageVector = Icons.Outlined.Download,
+                            imageVector = StudioIcons.Download,
                             contentDescription = null,
                             modifier = Modifier.size(17.dp),
                         )

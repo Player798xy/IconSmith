@@ -79,27 +79,24 @@ private object SideloadPackDistributor : PackDistributor {
         onProgress: (DistributionProgress) -> Unit,
     ): PackDistributionResult {
         repository.clearMemoryCaches()
-        val entries = ArrayList<IconPackApkBuilder.AppIconEntry>(apps.size)
-        for ((index, app) in apps.withIndex()) {
+        val renderedEntries = repository.renderPackEntriesInParallel(
+            apps = apps,
+            globalConfig = globalConfig,
+            perAppOverrides = perAppOverrides,
+            size = IconStyleRenderer.OUTPUT_SIZE,
+        ) { done, total, app ->
             onProgress(
                 DistributionProgress(
-                    fraction = (index + 1).toFloat() / apps.size.coerceAtLeast(1) * 0.85f,
-                    statusText = "Generating ${index + 1}/${apps.size}: ${app.label}",
+                    fraction = done.toFloat() / total.coerceAtLeast(1) * 0.85f,
+                    statusText = "Generating $done/$total: ${app.label}",
                 ),
             )
-            val pngBytes = try {
-                val cfg = perAppOverrides[app.componentInfo] ?: globalConfig
-                val bmp = repository.renderForExport(app, cfg, IconStyleRenderer.OUTPUT_SIZE) ?: continue
-                InstalledAppsRepository.encodeBitmapToPngAndRecycle(bmp)
-            } catch (_: Throwable) {
-                continue
-            }
-            entries.add(
-                IconPackApkBuilder.AppIconEntry(
-                    componentInfo = app.componentInfo,
-                    drawableName = app.drawableName,
-                    pngBytes = pngBytes,
-                ),
+        }
+        val entries = renderedEntries.map { (app, pngFile) ->
+            IconPackApkBuilder.AppIconEntry(
+                componentInfo = app.componentInfo,
+                drawableName = app.drawableName,
+                pngFile = pngFile,
             )
         }
 
@@ -145,6 +142,7 @@ private object SideloadPackDistributor : PackDistributor {
             )
         } finally {
             workDir.deleteRecursively()
+            repository.pruneRenderedDiskCache()
         }
         return PackDistributionResult.ApkReady(file = builtApk, appCount = apps.size)
     }

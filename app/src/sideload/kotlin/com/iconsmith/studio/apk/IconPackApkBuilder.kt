@@ -52,7 +52,8 @@ object IconPackApkBuilder {
     data class AppIconEntry(
         val componentInfo: String, // e.g. "ComponentInfo{com.example.app/com.example.app.Main}"
         val drawableName: String,  // e.g. "ic_0000"
-        val pngBytes: ByteArray,
+        val pngBytes: ByteArray? = null,
+        val pngFile: File? = null,
     )
 
     data class BuildRequest(
@@ -171,14 +172,30 @@ object IconPackApkBuilder {
                 writeStoredAligned(zos, countingOut, "res/drawable-nodpi/iconback.png", request.iconBackPng, align = 4)
                 writeStoredAligned(zos, countingOut, "res/drawable-nodpi/iconmask.png", request.iconMaskPng, align = 4)
                 writeStoredAligned(zos, countingOut, "res/drawable-nodpi/iconupon.png", request.iconUponPng, align = 4)
+                val copyBuf = ByteArray(16 * 1024)
                 for (entry in uniqueDrawables) {
-                    writeStoredAligned(
-                        zos,
-                        countingOut,
-                        "res/drawable-nodpi/${entry.drawableName}.png",
-                        entry.pngBytes,
-                        align = 4,
-                    )
+                    val entryName = "res/drawable-nodpi/${entry.drawableName}.png"
+                    val file = entry.pngFile
+                    if (file != null) {
+                        writeStoredAlignedFile(
+                            zos = zos,
+                            countingOut = countingOut,
+                            name = entryName,
+                            file = file,
+                            align = 4,
+                            buffer = copyBuf,
+                        )
+                    } else {
+                        writeStoredAligned(
+                            zos = zos,
+                            countingOut = countingOut,
+                            name = entryName,
+                            data = requireNotNull(entry.pngBytes) {
+                                "AppIconEntry(${entry.drawableName}) requires pngBytes or pngFile"
+                            },
+                            align = 4,
+                        )
+                    }
                 }
             }
             if (unsignedApk.exists()) {
@@ -399,6 +416,48 @@ object IconPackApkBuilder {
         }
         zos.putNextEntry(entry)
         zos.write(data)
+        zos.closeEntry()
+    }
+
+    private fun writeStoredAlignedFile(
+        zos: ZipOutputStream,
+        countingOut: CountingOutputStream,
+        name: String,
+        file: File,
+        align: Int,
+        buffer: ByteArray,
+    ) {
+        val crc = CRC32()
+        var totalSize = 0L
+        file.inputStream().use { input ->
+            while (true) {
+                val read = input.read(buffer)
+                if (read <= 0) break
+                crc.update(buffer, 0, read)
+                totalSize += read
+            }
+        }
+
+        val entry = ZipEntry(name)
+        entry.method = ZipEntry.STORED
+        entry.size = totalSize
+        entry.compressedSize = totalSize
+        entry.crc = crc.value
+
+        val nameLen = name.toByteArray(StandardCharsets.UTF_8).size
+        val headerBaseOffset = countingOut.bytesWritten + 30 + nameLen
+        val mod = (headerBaseOffset % align).toInt()
+        if (mod != 0) {
+            entry.extra = ByteArray(align - mod)
+        }
+        zos.putNextEntry(entry)
+        file.inputStream().use { input ->
+            while (true) {
+                val read = input.read(buffer)
+                if (read <= 0) break
+                zos.write(buffer, 0, read)
+            }
+        }
         zos.closeEntry()
     }
 

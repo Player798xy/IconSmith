@@ -50,11 +50,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Apps
-import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalIconButton
@@ -737,7 +732,7 @@ fun FloatingAppIconTile(
                 ) {
                     if (isSelectedForDiagnostic) {
                         Icon(
-                            imageVector = Icons.Outlined.Check,
+                            imageVector = StudioIcons.Check,
                             contentDescription = null,
                             tint = InkPrimary,
                             modifier = Modifier.size(14.dp),
@@ -929,7 +924,7 @@ fun FloatingBottomActionBar(
                                     horizontalArrangement = Arrangement.spacedBy(7.dp),
                                 ) {
                                     Icon(
-                                        imageVector = if (tab == StudioTab.ICONS) Icons.Outlined.Apps else Icons.Outlined.Tune,
+                                        imageVector = if (tab == StudioTab.ICONS) StudioIcons.Apps else StudioIcons.Tune,
                                         contentDescription = null,
                                         tint = pillFg,
                                         modifier = Modifier.size(19.dp),
@@ -988,7 +983,7 @@ fun FloatingBottomActionBar(
                         ),
                     ) {
                         Icon(
-                            imageVector = Icons.Outlined.Check,
+                            imageVector = StudioIcons.Check,
                             contentDescription = "Apply pack",
                             modifier = Modifier.size(24.dp),
                         )
@@ -1044,7 +1039,7 @@ fun DiagnosticSelectionBottomBar(
                     ),
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.Close,
+                        imageVector = StudioIcons.Close,
                         contentDescription = "Cancel selection",
                         modifier = Modifier.size(20.dp),
                     )

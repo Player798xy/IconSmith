@@ -52,13 +52,6 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.HelpOutline
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Compare
-import androidx.compose.material.icons.outlined.FolderZip
-import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -104,6 +97,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
@@ -121,6 +116,7 @@ import com.iconsmith.studio.ui.components.DiagnosticSelectionBottomBar
 import com.iconsmith.studio.ui.components.FloatingAppIconTile
 import com.iconsmith.studio.ui.components.FloatingBottomActionBar
 import com.iconsmith.studio.ui.components.LocalDragLockSetter
+import com.iconsmith.studio.ui.components.StudioIcons
 import com.iconsmith.studio.ui.components.StudioMotion
 import com.iconsmith.studio.ui.components.StyleTabContent
 import com.iconsmith.studio.ui.components.bouncyPress
@@ -759,19 +755,19 @@ private fun StudioHeader(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             HeaderTonalIconButton(
-                icon = Icons.Outlined.Refresh,
+                icon = StudioIcons.Refresh,
                 contentDescription = "Refresh apps",
                 enabled = !isLoadingApps,
                 onClick = onRefresh,
             )
             HeaderTonalIconButton(
-                icon = Icons.Outlined.FolderZip,
+                icon = StudioIcons.FolderZip,
                 contentDescription = "Export ZIP bundle",
                 enabled = canExportZip,
                 onClick = onExportZip,
             )
             HeaderTonalIconButton(
-                icon = Icons.AutoMirrored.Outlined.HelpOutline,
+                icon = StudioIcons.HelpOutline,
                 contentDescription = "How to apply",
                 enabled = true,
                 onClick = onShowGuide,
@@ -837,7 +833,7 @@ private fun AmoledSearchPill(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
-                imageVector = Icons.Outlined.Search,
+                imageVector = StudioIcons.Search,
                 contentDescription = null,
                 tint = if (isFocused) InkPrimary else InkMuted,
                 modifier = Modifier.size(19.dp),
@@ -876,7 +872,7 @@ private fun AmoledSearchPill(
                         .bouncyPress(clearInteraction, pressedScale = 0.88f),
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.Close,
+                        imageVector = StudioIcons.Close,
                         contentDescription = "Clear search",
                         tint = InkSecondary,
                         modifier = Modifier.size(20.dp),
@@ -947,7 +943,7 @@ private fun IconsTabView(
                         modifier = Modifier.size(32.dp),
                     ) {
                         Icon(
-                            imageVector = Icons.Outlined.Close,
+                            imageVector = StudioIcons.Close,
                             contentDescription = "Exit selection",
                             tint = InkPrimary,
                             modifier = Modifier.size(16.dp),
@@ -981,7 +977,7 @@ private fun IconsTabView(
                     label = "Compare",
                     selected = showOriginalBadge,
                     useRedAccent = true,
-                    leadingIcon = Icons.Outlined.Compare,
+                    leadingIcon = StudioIcons.Compare,
                     onClick = onToggleCompare,
                 )
                 IconStyleMode.entries.forEach { mode ->
@@ -1092,7 +1088,7 @@ private fun IconsTabView(
             else -> {
                 LazyVerticalGrid(
                     state = gridState,
-                    columns = GridCells.Adaptive(minSize = 84.dp),
+                    columns = AdaptiveMinColumns(minSize = 88.dp, minColumns = 4),
                     contentPadding = PaddingValues(
                         start = 16.dp,
                         end = 16.dp,
@@ -1204,6 +1200,30 @@ private fun StudioFilterChip(
             )
         }
     }
+}
+
+private class AdaptiveMinColumns(
+    private val minSize: Dp,
+    private val minColumns: Int = 4,
+) : GridCells {
+    override fun Density.calculateCrossAxisCellSizes(
+        availableSize: Int,
+        spacing: Int,
+    ): List<Int> {
+        val minSizePx = minSize.roundToPx().coerceAtLeast(1)
+        val adaptiveCount = ((availableSize + spacing) / (minSizePx + spacing)).coerceAtLeast(minColumns)
+        val gridSizeWithoutSpacing = (availableSize - spacing * (adaptiveCount - 1)).coerceAtLeast(0)
+        val slotSize = gridSizeWithoutSpacing / adaptiveCount
+        val remainingPixels = gridSizeWithoutSpacing % adaptiveCount
+        return List(adaptiveCount) { index ->
+            slotSize + if (index < remainingPixels) 1 else 0
+        }
+    }
+
+    override fun equals(other: Any?): Boolean =
+        other is AdaptiveMinColumns && minSize == other.minSize && minColumns == other.minColumns
+
+    override fun hashCode(): Int = 31 * minSize.hashCode() + minColumns
 }
 
 private fun shareFile(context: Context, file: File, mimeType: String, title: String): Boolean =

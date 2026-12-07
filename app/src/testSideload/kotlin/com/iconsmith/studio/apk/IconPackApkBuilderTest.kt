@@ -176,6 +176,62 @@ class IconPackApkBuilderTest {
         assertTrue("Recovered keystore APK failed verification", verifierResult.isVerified)
     }
 
+    @Test
+    fun buildSignedApk_withPngFileEntries_producesValidAlignedSignedApk() {
+        val workDir = tempFolder.newFolder("work_files")
+        val pngDir = tempFolder.newFolder("png_inputs")
+        val outApk = File(tempFolder.root, "streamed_pack.apk")
+        val keystoreFile = File(tempFolder.root, "stream_keystore.p12")
+
+        val pngFile1 = File(pngDir, "one.png").apply { writeBytes(samplePng) }
+        val pngFile2 = File(pngDir, "two.png").apply { writeBytes(samplePng) }
+
+        val entries = listOf(
+            IconPackApkBuilder.AppIconEntry(
+                componentInfo = "ComponentInfo{com.example.one/com.example.one.MainActivity}",
+                drawableName = "ic_stream_one",
+                pngFile = pngFile1,
+            ),
+            IconPackApkBuilder.AppIconEntry(
+                componentInfo = "ComponentInfo{com.example.two/com.example.two.MainActivity}",
+                drawableName = "ic_stream_two",
+                pngFile = pngFile2,
+            ),
+        )
+
+        IconPackApkBuilder.buildSignedApk(
+            request = IconPackApkBuilder.BuildRequest(
+                versionCode = 24,
+                versionName = "1.6.0",
+                packIconPng = samplePng,
+                iconBackPng = samplePng,
+                iconMaskPng = samplePng,
+                iconUponPng = samplePng,
+                entries = entries,
+            ),
+            workDir = workDir,
+            outputApk = outApk,
+            keystoreFile = keystoreFile,
+        )
+
+        val verifierResult = ApkVerifier.Builder(outApk).build().verify()
+        assertTrue(
+            "Streamed APK signature verification failed: ${verifierResult.allErrors}",
+            verifierResult.isVerified,
+        )
+        assertTrue(verifierResult.isVerifiedUsingV2Scheme)
+        assertTrue(verifierResult.isVerifiedUsingV3Scheme)
+
+        ZipFile(outApk).use { zip ->
+            val entry1 = zip.getEntry("res/drawable-nodpi/ic_stream_one.png")
+            val entry2 = zip.getEntry("res/drawable-nodpi/ic_stream_two.png")
+            assertEquals(java.util.zip.ZipEntry.STORED, entry1.method)
+            assertEquals(java.util.zip.ZipEntry.STORED, entry2.method)
+            assertEquals(samplePng.toList(), zip.getInputStream(entry1).readBytes().toList())
+            assertEquals(samplePng.toList(), zip.getInputStream(entry2).readBytes().toList())
+        }
+    }
+
     private fun runCmd(vararg cmd: String): String {
         val process = ProcessBuilder(*cmd).redirectErrorStream(true).start()
         val output = process.inputStream.bufferedReader().readText()
