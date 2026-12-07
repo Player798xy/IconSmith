@@ -232,6 +232,42 @@ class IconPackApkBuilderTest {
         }
     }
 
+    @Test
+    fun buildSignedApk_withDynamicCalendarAndCustomSlotPackage_verifiesCleanly() {
+        val workDir = tempFolder.newFolder("work_cal")
+        val outApk = File(tempFolder.root, "slot2_cal_pack.apk")
+        val keystoreFile = File(tempFolder.root, "slot2_keystore.p12")
+        val calendarPngs = List(31) { samplePng }
+
+        IconPackApkBuilder.buildSignedApk(
+            request = IconPackApkBuilder.BuildRequest(
+                packageName = "com.iconsmith.autopack.slot2",
+                packLabel = "IconSmith Light Pack",
+                versionCode = 25,
+                versionName = "1.7.0",
+                packIconPng = samplePng,
+                iconBackPng = samplePng,
+                iconMaskPng = samplePng,
+                iconUponPng = samplePng,
+                entries = emptyList(),
+                calendarDayPngs = calendarPngs,
+            ),
+            workDir = workDir,
+            outputApk = outApk,
+            keystoreFile = keystoreFile,
+        )
+
+        val verifierResult = ApkVerifier.Builder(outApk).build().verify()
+        assertTrue("Slot 2 APK signature failed: ${verifierResult.allErrors}", verifierResult.isVerified)
+
+        ZipFile(outApk).use { zip ->
+            assertTrue(zip.getEntry("res/drawable-nodpi/ic_calendar_01.png") != null)
+            assertTrue(zip.getEntry("res/drawable-nodpi/ic_calendar_31.png") != null)
+            val appfilterText = zip.getInputStream(zip.getEntry("assets/appfilter.xml")).bufferedReader().readText()
+            assertTrue(appfilterText.contains("prefix=\"ic_calendar_\""))
+        }
+    }
+
     private fun runCmd(vararg cmd: String): String {
         val process = ProcessBuilder(*cmd).redirectErrorStream(true).start()
         val output = process.inputStream.bufferedReader().readText()

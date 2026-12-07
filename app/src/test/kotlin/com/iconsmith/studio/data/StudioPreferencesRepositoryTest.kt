@@ -45,6 +45,7 @@ class StudioPreferencesRepositoryTest {
             bgColor = 0xFF216FF3.toInt(),
             glyphColor = 0xFFFFFFFF.toInt(),
             redAccent = true,
+            customGlyphId = "builtin:game",
         )
         val preset = StylePreset(
             id = "preset_amoled_red",
@@ -56,6 +57,8 @@ class StudioPreferencesRepositoryTest {
             globalConfig = global,
             perAppOverrides = mapOf("ComponentInfo{com.example/MainActivity}" to appOverride),
             presets = listOf(preset),
+            activePackSlot = PackSlot.SLOT_2,
+            slotLabels = mapOf(1 to "Light Pack"),
         )
 
         val encoded = StudioPreferencesRepository.encodeBackupJson(original)
@@ -135,6 +138,9 @@ class StudioPreferencesRepositoryTest {
         repo.saveGlobalConfig(cfg)
         repo.savePerAppOverrides(overrides)
         repo.savePresets(listOf(preset))
+        repo.saveActivePackSlot(PackSlot.SLOT_3)
+        repo.saveSlotLabels(mapOf(2 to "Dark Pack"))
+        repo.saveBuiltComponentsBySlot(mapOf(2 to setOf("ComponentInfo{a/b}")))
         repo.savePendingApkPath("/tmp/test-pack.apk")
         repo.saveLastUpdateCheckMs(987654321L)
 
@@ -143,6 +149,9 @@ class StudioPreferencesRepositoryTest {
         assertEquals(cfg, loadedState.globalConfig)
         assertEquals(overrides, loadedState.perAppOverrides)
         assertEquals(listOf(preset), loadedState.presets)
+        assertEquals(PackSlot.SLOT_3, loadedState.activePackSlot)
+        assertEquals(mapOf(2 to "Dark Pack"), loadedState.slotLabels)
+        assertEquals(mapOf(2 to setOf("ComponentInfo{a/b}")), loadedState.lastBuiltComponentsBySlot)
         assertEquals("/tmp/test-pack.apk", reloaded.loadPendingApkPath())
         assertEquals(987654321L, reloaded.loadLastUpdateCheckMs())
     }

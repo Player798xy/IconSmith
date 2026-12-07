@@ -3,6 +3,7 @@ package com.iconsmith.studio.data
 import com.iconsmith.studio.engine.IconShape
 import com.iconsmith.studio.engine.IconStyleConfig
 import com.iconsmith.studio.engine.IconStyleMode
+import com.iconsmith.studio.engine.StudioGlyphLibrary
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -77,6 +78,23 @@ class InstalledAppsRepositoryCacheTest {
                 192,
             ),
         )
+        assertNotEquals(
+            key1,
+            InstalledAppsRepository.renderedIconCacheKey(
+                baseApp,
+                baseConfig.copy(customGlyphId = "builtin:game"),
+                512,
+            ),
+        )
+    }
+
+    @Test
+    fun builtinGlyphLibraryAndPackSlots_haveUniqueIdentifiersAndResolvedLabels() {
+        val ids = StudioGlyphLibrary.ALL.map { it.id }
+        assertEquals(ids.size, ids.toSet().size)
+        assertTrue(ids.contains("game"))
+        assertEquals("IconSmith Pack 2", PackSlot.SLOT_2.resolvedLabel(emptyMap()))
+        assertEquals("AMOLED Light", PackSlot.SLOT_2.resolvedLabel(mapOf(PackSlot.SLOT_2.index to "  AMOLED Light  ")))
     }
 
     @Test

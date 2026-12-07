@@ -20,7 +20,7 @@ private object PlayPackDistributor : PackDistributor {
 
     override fun buildTitleFallback(): String = "Exporting Icon Pack ZIP..."
 
-    override fun isGeneratedPackInstalled(context: Context): Boolean = false
+    override fun isGeneratedPackInstalled(context: Context, packageName: String): Boolean = false
 
     override fun guideTitle(isSamsung: Boolean): String =
         if (isSamsung) "HOW TO USE ON ONE UI / LAUNCHERS" else "HOW TO USE YOUR EXPORTED ICONS"
@@ -42,6 +42,8 @@ private object PlayPackDistributor : PackDistributor {
         apps: List<InstalledAppInfo>,
         globalConfig: IconStyleConfig,
         perAppOverrides: Map<String, IconStyleConfig>,
+        packPackageName: String,
+        packLabel: String,
         onProgress: (DistributionProgress) -> Unit,
     ): PackDistributionResult {
         val zip = repository.exportIconsZip(

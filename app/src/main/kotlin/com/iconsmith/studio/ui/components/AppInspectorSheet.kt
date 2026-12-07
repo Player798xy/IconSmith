@@ -3,6 +3,9 @@ package com.iconsmith.studio.ui.components
 import android.graphics.Bitmap
 import android.graphics.drawable.Drawable
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,8 +33,6 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -44,15 +45,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.iconsmith.studio.R
 import com.iconsmith.studio.data.InstalledAppInfo
 import com.iconsmith.studio.engine.IconShape
 import com.iconsmith.studio.engine.IconColorMath
 import com.iconsmith.studio.engine.IconStyleConfig
 import com.iconsmith.studio.engine.IconStyleMode
 import com.iconsmith.studio.engine.SceneShape
+import com.iconsmith.studio.engine.StudioGlyphLibrary
 import com.iconsmith.studio.ui.main.MainScreenViewModel
 import com.iconsmith.studio.ui.theme.AmoledBlack
 import com.iconsmith.studio.ui.theme.InkMuted
@@ -85,6 +89,7 @@ fun AppInspectorSheet(
     onSavePng: () -> Unit,
     onSharePng: () -> Unit,
     onPinShortcut: () -> Unit,
+    onPickCustomGlyph: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val effectiveConfig = overrideConfig ?: globalConfig
@@ -288,6 +293,39 @@ fun AppInspectorSheet(
                         },
                     )
 
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = stringResource(R.string.source_glyph_title),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = InkSecondary,
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            GlyphOptionChip(
+                                label = stringResource(R.string.source_glyph_original),
+                                selected = effectiveConfig.customGlyphId == null,
+                                onClick = { onSetOverride(effectiveConfig.copy(customGlyphId = null)) },
+                            )
+                            GlyphOptionChip(
+                                label = stringResource(R.string.source_glyph_pick_image),
+                                selected = effectiveConfig.customGlyphId?.startsWith(StudioGlyphLibrary.PREFIX_FILE) == true,
+                                onClick = onPickCustomGlyph,
+                            )
+                            StudioGlyphLibrary.ALL.forEach { glyph ->
+                                val glyphKey = "${StudioGlyphLibrary.PREFIX_BUILTIN}${glyph.id}"
+                                GlyphOptionChip(
+                                    label = glyph.label,
+                                    selected = effectiveConfig.customGlyphId == glyphKey,
+                                    onClick = { onSetOverride(effectiveConfig.copy(customGlyphId = glyphKey)) },
+                                )
+                            }
+                        }
+                    }
+
                     MaterialSwitchRow(
                         title = "3D depth",
                         subtitle = "Beveled rim, tonal shading, and glyph shadow",
@@ -471,5 +509,38 @@ private fun TonalActionButton(
             maxLines = 1,
             softWrap = false,
         )
+    }
+}
+
+@Composable
+private fun GlyphOptionChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Surface(
+        color = if (selected) StudioAccentRed.copy(alpha = 0.22f) else SurfaceHigh,
+        shape = RoundedCornerShape(999.dp),
+        modifier = Modifier
+            .height(34.dp)
+            .border(
+                width = 1.dp,
+                color = if (selected) StudioAccentRed else Color.Transparent,
+                shape = RoundedCornerShape(999.dp),
+            )
+            .clip(RoundedCornerShape(999.dp))
+            .clickable(onClick = onClick),
+    ) {
+        Box(
+            modifier = Modifier.padding(horizontal = 12.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = if (selected) InkPrimary else InkSecondary,
+                maxLines = 1,
+            )
+        }
     }
 }

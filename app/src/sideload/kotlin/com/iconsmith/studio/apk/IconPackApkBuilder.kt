@@ -49,6 +49,14 @@ object IconPackApkBuilder {
         "net.oneplus.launcher.icons.ACTION_PICK_ICON",
     )
 
+    internal val CALENDAR_COMPONENTS = listOf(
+        "ComponentInfo{com.google.android.calendar/com.android.calendar.AllInOneActivity}",
+        "ComponentInfo{com.samsung.android.calendar/com.samsung.android.calendar.activity.MainActivity}",
+        "ComponentInfo{com.android.calendar/com.android.calendar.AllInOneActivity}",
+        "ComponentInfo{org.fossify.calendar/org.fossify.calendar.activities.MainActivity}",
+        "ComponentInfo{com.simplemobiletools.calendar.pro/com.simplemobiletools.calendar.pro.activities.MainActivity}",
+    )
+
     data class AppIconEntry(
         val componentInfo: String, // e.g. "ComponentInfo{com.example.app/com.example.app.Main}"
         val drawableName: String,  // e.g. "ic_0000"
@@ -67,6 +75,8 @@ object IconPackApkBuilder {
         val iconUponPng: ByteArray,
         val entries: List<AppIconEntry>,
         val fallbackScale: Float = 0.72f,
+        val calendarPrefix: String = "ic_calendar_",
+        val calendarDayPngs: List<ByteArray> = emptyList(),
     )
 
     fun buildSignedApk(
@@ -130,6 +140,22 @@ object IconPackApkBuilder {
                     ),
                 )
             }
+        }
+        val hasDynamicCalendar = request.calendarDayPngs.size == 31
+        val calendarEntries = if (hasDynamicCalendar) {
+            request.calendarDayPngs.mapIndexed { idx, pngBytes ->
+                val dayNum = String.format(Locale.US, "%02d", idx + 1)
+                val resName = "${request.calendarPrefix}$dayNum"
+                drawableInputs.add(
+                    ResourcesArscWriter.ResourceEntryInput(
+                        name = resName,
+                        filePathOrValue = "res/drawable-nodpi/$resName.png",
+                    ),
+                )
+                resName to pngBytes
+            }
+        } else {
+            emptyList()
         }
 
         val xmlInputs = listOf(
@@ -196,6 +222,15 @@ object IconPackApkBuilder {
                             align = 4,
                         )
                     }
+                }
+                for ((calResName, calPngBytes) in calendarEntries) {
+                    writeStoredAligned(
+                        zos = zos,
+                        countingOut = countingOut,
+                        name = "res/drawable-nodpi/$calResName.png",
+                        data = calPngBytes,
+                        align = 4,
+                    )
                 }
             }
             if (unsignedApk.exists()) {
@@ -324,6 +359,19 @@ object IconPackApkBuilder {
                 ),
             )
         }
+        if (request.calendarDayPngs.size == 31) {
+            for (calendarComponent in CALENDAR_COMPONENTS) {
+                children.add(
+                    XmlNode(
+                        name = "calendar",
+                        attributes = listOf(
+                            XmlAttribute(null, "component", Value.Str(calendarComponent)),
+                            XmlAttribute(null, "prefix", Value.Str(request.calendarPrefix)),
+                        ),
+                    ),
+                )
+            }
+        }
         return BinaryXmlWriter.compile(XmlNode(name = "resources", children = children))
     }
 
@@ -340,6 +388,15 @@ object IconPackApkBuilder {
                 .append("\" drawable=\"")
                 .append(escapeXml(entry.drawableName))
                 .append("\" />\n")
+        }
+        if (request.calendarDayPngs.size == 31) {
+            for (calendarComponent in CALENDAR_COMPONENTS) {
+                sb.append("  <calendar component=\"")
+                    .append(escapeXml(calendarComponent))
+                    .append("\" prefix=\"")
+                    .append(escapeXml(request.calendarPrefix))
+                    .append("\" />\n")
+            }
         }
         sb.append("</resources>\n")
         return sb.toString().toByteArray(StandardCharsets.UTF_8)

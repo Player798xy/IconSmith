@@ -4,12 +4,15 @@ import android.app.Application
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.drawable.Drawable
+import android.net.Uri
 import android.os.Build
 import android.util.LruCache
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.iconsmith.studio.data.InstalledAppInfo
 import com.iconsmith.studio.data.InstalledAppsRepository
+import com.iconsmith.studio.data.PackSlot
 import com.iconsmith.studio.data.PersistedStudioState
 import com.iconsmith.studio.data.StudioPreferencesRepository
 import com.iconsmith.studio.data.StylePreset
@@ -68,7 +71,21 @@ data class IconStudioUiState(
     val selectedDiagnosticComponents: Set<String> = emptySet(),
     val availableUpdate: AppUpdateInfo? = null,
     val updateBannerDismissed: Boolean = false,
+    val activePackSlot: PackSlot = PackSlot.PRIMARY,
+    val slotLabels: Map<Int, String> = emptyMap(),
+    val lastBuiltComponentsBySlot: Map<Int, Set<String>> = emptyMap(),
+    val newAppsBannerDismissed: Boolean = false,
 ) {
+    val activePackLabel: String
+        get() = activePackSlot.resolvedLabel(slotLabels)
+
+    val newAppsNotInPackCount: Int
+        get() {
+            val builtSet = lastBuiltComponentsBySlot[activePackSlot.index] ?: return 0
+            if (builtSet.isEmpty() || apps.isEmpty()) return 0
+            return apps.count { it.componentInfo !in builtSet }
+        }
+
     val visibleUpdate: AppUpdateInfo?
         get() = availableUpdate?.takeIf { !updateBannerDismissed }
     val filteredApps: List<InstalledAppInfo>
@@ -191,6 +208,9 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
                 config = persisted.globalConfig,
                 perAppOverrides = persisted.perAppOverrides,
                 savedPresets = persisted.presets,
+                activePackSlot = persisted.activePackSlot,
+                slotLabels = persisted.slotLabels,
+                lastBuiltComponentsBySlot = persisted.lastBuiltComponentsBySlot,
             )
         }
         refreshInstalledApps()
@@ -246,8 +266,12 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
         refreshJob = viewModelScope.launch {
             _uiState.update { it.copy(isLoadingApps = true) }
             try {
+                val activeSlotPkg = _uiState.value.activePackSlot.packageName
                 val (apps, packInstalled) = withContext(Dispatchers.IO) {
-                    repository.loadLaunchableApps() to distributor.isGeneratedPackInstalled(getApplication())
+                    repository.loadLaunchableApps() to distributor.isGeneratedPackInstalled(
+                        getApplication(),
+                        activeSlotPkg,
+                    )
                 }
                 previewCache.evictAll()
                 _uiState.update {
@@ -541,10 +565,127 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
         mutateOverridesState { state -> state.copy(perAppOverrides = emptyMap(), showOverridesOnly = false) }
     }
 
+    fun selectPackSlot(slot: PackSlot) {
+        prefs.saveActivePackSlot(slot)
+        _uiState.update {
+            it.copy(
+                activePackSlot = slot,
+                newAppsBannerDismissed = false,
+            )
+        }
+        refreshPackInstallStatus()
+    }
+
+    fun updateActiveSlotLabel(label: String) {
+        var nextLabels: Map<Int, String>? = null
+        _uiState.update { state ->
+            val updated = state.slotLabels.toMutableMap()
+            val clean = label.take(40)
+            if (clean.isBlank()) {
+                updated.remove(state.activePackSlot.index)
+            } else {
+                updated[state.activePackSlot.index] = clean
+            }
+            nextLabels = updated
+            state.copy(slotLabels = updated)
+        }
+        nextLabels?.let(prefs::saveSlotLabels)
+    }
+
+    fun dismissNewAppsBanner() {
+        _uiState.update { it.copy(newAppsBannerDismissed = true) }
+    }
+
+    fun applyMonetPalette(dark: Boolean) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            _uiState.update {
+                it.copy(statusMessage = "Material You wallpaper colors require Android 12 or newer")
+            }
+            return
+        }
+        val app = getApplication<Application>()
+        val rawBg = ContextCompat.getColor(
+            app,
+            if (dark) android.R.color.system_neutral1_900 else android.R.color.system_neutral1_50,
+        )
+        val rawGlyph = ContextCompat.getColor(
+            app,
+            if (dark) android.R.color.system_accent1_100 else android.R.color.system_accent1_600,
+        )
+        val solidBg = IconColorMath.opaque(rawBg)
+        val solidGlyph = IconColorMath.autoContrastingGlyph(solidBg, IconColorMath.opaque(rawGlyph))
+        mutateGlobalConfig(
+            statusMessage = if (dark) "Applied Monet Dark wallpaper colors" else "Applied Monet Light wallpaper colors",
+        ) {
+            it.copy(bgColor = solidBg, glyphColor = solidGlyph)
+        }
+    }
+
+    fun importCustomGlyphForApp(app: InstalledAppInfo, uri: Uri) {
+        viewModelScope.launch {
+            val glyphId = withContext(Dispatchers.IO) {
+                repository.importCustomGlyphImage(uri)
+            }
+            if (glyphId == null) {
+                _uiState.update {
+                    it.copy(statusMessage = "Could not load selected image for ${app.label}")
+                }
+                return@launch
+            }
+            previewCache.evictAll()
+            mutateOverridesState { state ->
+                val baseCfg = state.effectiveConfigFor(app)
+                state.withAppOverride(app, baseCfg.copy(customGlyphId = glyphId))
+                    .copy(statusMessage = "Updated custom glyph for ${app.label}")
+            }
+        }
+    }
+
+    fun applyGlobalStyleToSelectedApps() {
+        mutateOverridesState { state ->
+            if (state.selectedDiagnosticComponents.isEmpty()) return@mutateOverridesState state
+            val updated = state.perAppOverrides.toMutableMap()
+            var applied = 0
+            for (component in state.selectedDiagnosticComponents) {
+                val existingGlyph = updated[component]?.customGlyphId
+                updated[component] = state.config.copy(customGlyphId = existingGlyph)
+                applied++
+            }
+            state.copy(
+                perAppOverrides = updated,
+                isDiagnosticSelectionMode = false,
+                selectedDiagnosticComponents = emptySet(),
+                statusMessage = "Applied current style to $applied app(s)",
+            )
+        }
+    }
+
+    fun resetSelectedAppsOverrides() {
+        mutateOverridesState { state ->
+            if (state.selectedDiagnosticComponents.isEmpty()) return@mutateOverridesState state
+            val updated = state.perAppOverrides.toMutableMap()
+            var removed = 0
+            for (component in state.selectedDiagnosticComponents) {
+                if (updated.remove(component) != null) removed++
+            }
+            state.copy(
+                perAppOverrides = updated,
+                isDiagnosticSelectionMode = false,
+                selectedDiagnosticComponents = emptySet(),
+                statusMessage = if (removed > 0) {
+                    "Reset $removed app override(s)"
+                } else {
+                    "Cleared selection (no custom overrides to reset)"
+                },
+            )
+        }
+    }
+
     fun refreshPackInstallStatus() {
+        val activeSlotPkg = _uiState.value.activePackSlot.packageName
         viewModelScope.launch {
             val installed = withContext(Dispatchers.IO) {
-                distributor.isGeneratedPackInstalled(getApplication())
+                distributor.isGeneratedPackInstalled(getApplication(), activeSlotPkg)
             }
             _uiState.update { it.copy(isPackInstalled = installed) }
         }
@@ -568,6 +709,18 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
 
     fun toggleDiagnosticAppSelection(app: InstalledAppInfo) {
         _uiState.update { it.withToggledDiagnosticApp(app) }
+    }
+
+    fun enterMultiSelectWithApp(app: InstalledAppInfo) {
+        _uiState.update { state ->
+            val updated = state.selectedDiagnosticComponents.toMutableSet().apply {
+                add(app.componentInfo)
+            }
+            state.copy(
+                isDiagnosticSelectionMode = true,
+                selectedDiagnosticComponents = updated,
+            )
+        }
     }
 
     fun clearDiagnosticAppSelection() {
@@ -657,6 +810,8 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
                         apps = state.apps,
                         globalConfig = state.config,
                         perAppOverrides = state.perAppOverrides,
+                        packPackageName = state.activePackSlot.packageName,
+                        packLabel = state.activePackLabel,
                     ) { progress ->
                         _uiState.update {
                             it.copy(
@@ -666,6 +821,11 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
                         }
                     }
                 }
+                val builtSet = state.apps.mapTo(HashSet()) { it.componentInfo }
+                val nextBuiltMap = state.lastBuiltComponentsBySlot.toMutableMap().apply {
+                    put(state.activePackSlot.index, builtSet)
+                }
+                prefs.saveBuiltComponentsBySlot(nextBuiltMap)
                 when (result) {
                     is PackDistributionResult.ApkReady -> _uiState.update {
                         it.copy(
@@ -673,7 +833,9 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
                             buildProgressFraction = 1f,
                             buildStatusText = null,
                             lastBuiltApk = result.file,
-                            statusMessage = "Built ${result.appCount} icons into IconSmith Auto Pack APK",
+                            lastBuiltComponentsBySlot = nextBuiltMap,
+                            newAppsBannerDismissed = false,
+                            statusMessage = "Built ${result.appCount} icons into ${state.activePackLabel} APK",
                         )
                     }
                     is PackDistributionResult.ZipReady -> _uiState.update {
@@ -682,6 +844,8 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
                             buildProgressFraction = 1f,
                             buildStatusText = null,
                             lastExportedZip = result.file,
+                            lastBuiltComponentsBySlot = nextBuiltMap,
+                            newAppsBannerDismissed = false,
                             statusMessage = "Exported ${result.appCount} icons + appfilter.xml",
                         )
                     }

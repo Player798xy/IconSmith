@@ -12,7 +12,7 @@ val keystoreProperties = Properties().apply {
   }
 }
 
-val appVersionName = "1.6.0"
+val appVersionName = "1.7.0"
 
 android {
   namespace = "com.iconsmith.studio"
@@ -21,7 +21,7 @@ android {
     applicationId = "com.iconsmith.studio"
     minSdk = 26
     targetSdk = 36
-    versionCode = 24
+    versionCode = 25
     versionName = appVersionName
   }
 

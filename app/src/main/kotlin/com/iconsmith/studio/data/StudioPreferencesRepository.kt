@@ -22,6 +22,9 @@ data class PersistedStudioState(
     val globalConfig: IconStyleConfig = IconStyleConfig(),
     val perAppOverrides: Map<String, IconStyleConfig> = emptyMap(),
     val presets: List<StylePreset> = emptyList(),
+    val activePackSlot: PackSlot = PackSlot.PRIMARY,
+    val slotLabels: Map<Int, String> = emptyMap(),
+    val lastBuiltComponentsBySlot: Map<Int, Set<String>> = emptyMap(),
 )
 
 /**
@@ -46,10 +49,21 @@ class StudioPreferencesRepository(context: Context) {
             runCatching { decodePresetsArray(JSONArray(raw)) }.getOrNull()
         } ?: emptyList()
 
+        val activePackSlot = PackSlot.fromIndex(prefs.getInt(KEY_ACTIVE_PACK_SLOT, PackSlot.PRIMARY.index))
+        val slotLabels = prefs.getString(KEY_SLOT_LABELS, null)?.let { raw ->
+            runCatching { decodeSlotLabelsObject(JSONObject(raw)) }.getOrNull()
+        } ?: emptyMap()
+        val lastBuiltComponentsBySlot = prefs.getString(KEY_BUILT_COMPONENTS_BY_SLOT, null)?.let { raw ->
+            runCatching { decodeBuiltComponentsBySlotObject(JSONObject(raw)) }.getOrNull()
+        } ?: emptyMap()
+
         return PersistedStudioState(
             globalConfig = globalConfig,
             perAppOverrides = perAppOverrides,
             presets = presets,
+            activePackSlot = activePackSlot,
+            slotLabels = slotLabels,
+            lastBuiltComponentsBySlot = lastBuiltComponentsBySlot,
         )
     }
 
@@ -94,6 +108,27 @@ class StudioPreferencesRepository(context: Context) {
         }
     }
 
+    fun saveActivePackSlot(slot: PackSlot) {
+        prefs.edit {
+            putInt(KEY_ACTIVE_PACK_SLOT, slot.index)
+        }
+    }
+
+    fun saveSlotLabels(labels: Map<Int, String>) {
+        prefs.edit {
+            putString(KEY_SLOT_LABELS, encodeSlotLabelsObject(labels).toString())
+        }
+    }
+
+    fun saveBuiltComponentsBySlot(builtBySlot: Map<Int, Set<String>>) {
+        prefs.edit {
+            putString(
+                KEY_BUILT_COMPONENTS_BY_SLOT,
+                encodeBuiltComponentsBySlotObject(builtBySlot).toString(),
+            )
+        }
+    }
+
     companion object {
         private const val PREFS_NAME = "iconsmith_studio_prefs"
         private const val KEY_GLOBAL_CONFIG = "global_config"
@@ -101,6 +136,9 @@ class StudioPreferencesRepository(context: Context) {
         private const val KEY_PRESETS = "saved_presets"
         private const val KEY_PENDING_APK_PATH = "pending_apk_path"
         private const val KEY_LAST_UPDATE_CHECK_MS = "last_update_check_ms"
+        private const val KEY_ACTIVE_PACK_SLOT = "active_pack_slot"
+        private const val KEY_SLOT_LABELS = "slot_labels"
+        private const val KEY_BUILT_COMPONENTS_BY_SLOT = "built_components_by_slot"
 
         private const val BACKUP_FORMAT = "iconsmith_backup"
         private const val BACKUP_VERSION = 1
@@ -133,6 +171,10 @@ class StudioPreferencesRepository(context: Context) {
             put("fallbackBw", config.fallbackBw)
             put("fallbackTint", config.fallbackTint)
             put("glyphLineClassicFallback", config.glyphLineClassicFallback)
+            val customGlyph = config.customGlyphId?.trim()
+            if (!customGlyph.isNullOrEmpty()) {
+                put("customGlyphId", customGlyph)
+            }
         }
 
         fun decodeIconStyleConfig(
@@ -204,6 +246,7 @@ class StudioPreferencesRepository(context: Context) {
                     "glyphLineClassicFallback",
                     defaults.glyphLineClassicFallback,
                 ),
+                customGlyphId = obj.optString("customGlyphId", "").trim().ifEmpty { null },
             )
         }
 
@@ -213,6 +256,10 @@ class StudioPreferencesRepository(context: Context) {
             put("globalConfig", encodeIconStyleConfig(state.globalConfig))
             put("perAppOverrides", encodeOverridesObject(state.perAppOverrides))
             put("presets", encodePresetsArray(state.presets))
+            put("activePackSlot", state.activePackSlot.index)
+            if (state.slotLabels.isNotEmpty()) {
+                put("slotLabels", encodeSlotLabelsObject(state.slotLabels))
+            }
         }.toString(2)
 
         fun decodeBackupJson(json: String): PersistedStudioState? =
@@ -232,11 +279,17 @@ class StudioPreferencesRepository(context: Context) {
                 val presets = root.optJSONArray("presets")?.let {
                     decodePresetsArray(it)
                 } ?: emptyList()
+                val activeSlot = PackSlot.fromIndex(root.optInt("activePackSlot", PackSlot.PRIMARY.index))
+                val slotLabels = root.optJSONObject("slotLabels")?.let {
+                    decodeSlotLabelsObject(it)
+                } ?: emptyMap()
 
                 PersistedStudioState(
                     globalConfig = globalConfig,
                     perAppOverrides = perAppOverrides,
                     presets = presets,
+                    activePackSlot = activeSlot,
+                    slotLabels = slotLabels,
                 )
             }.getOrNull()
 
@@ -294,6 +347,60 @@ class StudioPreferencesRepository(context: Context) {
                         createdAtMs = createdAtMs,
                     ),
                 )
+            }
+            return out
+        }
+
+        private fun encodeSlotLabelsObject(labels: Map<Int, String>): JSONObject =
+            JSONObject().apply {
+                for ((slotIdx, label) in labels) {
+                    val trimmed = label.trim()
+                    if (trimmed.isNotEmpty()) {
+                        put(slotIdx.toString(), trimmed)
+                    }
+                }
+            }
+
+        private fun decodeSlotLabelsObject(obj: JSONObject): Map<Int, String> {
+            val out = LinkedHashMap<Int, String>()
+            val keys = obj.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                val idx = key.toIntOrNull() ?: continue
+                val label = obj.optString(key, "").trim()
+                if (label.isNotEmpty()) {
+                    out[idx] = label
+                }
+            }
+            return out
+        }
+
+        private fun encodeBuiltComponentsBySlotObject(built: Map<Int, Set<String>>): JSONObject =
+            JSONObject().apply {
+                for ((slotIdx, components) in built) {
+                    if (components.isNotEmpty()) {
+                        val arr = JSONArray()
+                        for (c in components) arr.put(c)
+                        put(slotIdx.toString(), arr)
+                    }
+                }
+            }
+
+        private fun decodeBuiltComponentsBySlotObject(obj: JSONObject): Map<Int, Set<String>> {
+            val out = LinkedHashMap<Int, Set<String>>()
+            val keys = obj.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                val idx = key.toIntOrNull() ?: continue
+                val arr = obj.optJSONArray(key) ?: continue
+                val set = HashSet<String>(arr.length())
+                for (i in 0 until arr.length()) {
+                    val value = arr.optString(i, "")
+                    if (value.isNotEmpty()) set.add(value)
+                }
+                if (set.isNotEmpty()) {
+                    out[idx] = set
+                }
             }
             return out
         }

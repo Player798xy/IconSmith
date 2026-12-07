@@ -93,6 +93,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -108,6 +109,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.iconsmith.studio.R
 import com.iconsmith.studio.distribution.AppUpdateInfo
 import com.iconsmith.studio.engine.IconStyleMode
 import com.iconsmith.studio.ui.components.AppInspectorSheet
@@ -248,6 +250,15 @@ fun MainScreen(
             coroutineScope.launch {
                 snackbarHostState.showSnackbar("Backup import failed: ${t.message ?: t.javaClass.simpleName}")
             }
+        }
+    }
+
+    val customGlyphPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        val targetApp = viewModel.uiState.value.selectedApp ?: return@rememberLauncherForActivityResult
+        if (uri != null) {
+            viewModel.importCustomGlyphForApp(targetApp, uri)
         }
     }
 
@@ -459,6 +470,12 @@ fun MainScreen(
                                     viewModel.setShowOverridesOnly(false)
                                 },
                                 onInspectApp = viewModel::selectApp,
+                                onLongPressApp = viewModel::enterMultiSelectWithApp,
+                                newAppsNotInPackCount = state.newAppsNotInPackCount,
+                                newAppsBannerDismissed = state.newAppsBannerDismissed,
+                                activePackLabel = state.activePackLabel,
+                                onRebuildForNewApps = viewModel::runPrimaryDistributionAction,
+                                onDismissNewAppsBanner = viewModel::dismissNewAppsBanner,
                                 selectionMode = state.isDiagnosticSelectionMode,
                                 selectedCount = state.selectedDiagnosticComponents.size,
                                 isSelectedForDiagnostic = { app ->
@@ -504,6 +521,12 @@ fun MainScreen(
                                 onGlyphLineClassicFallbackChange = viewModel::setGlyphLineClassicFallback,
                                 onApplyThemeParkPreset = viewModel::applyOneUiThemeParkPreset,
                                 onResetStyle = viewModel::resetGlobalConfig,
+                                onApplyMonetPalette = viewModel::applyMonetPalette,
+                                supportsDirectApkInstall = viewModel.distributor.supportsDirectApkInstall,
+                                activePackSlot = state.activePackSlot,
+                                slotLabels = state.slotLabels,
+                                onSelectPackSlot = viewModel::selectPackSlot,
+                                onUpdateSlotLabel = viewModel::updateActiveSlotLabel,
                                 onSavePreset = viewModel::saveCurrentStyleAsPreset,
                                 onApplyPreset = viewModel::applySavedPreset,
                                 onDeletePreset = viewModel::deleteSavedPreset,
@@ -537,8 +560,11 @@ fun MainScreen(
                         DiagnosticSelectionBottomBar(
                             selectedCount = state.selectedDiagnosticComponents.size,
                             isBuilding = state.isBuilding,
+                            showDiagnosticExport = state.isDiagnosticUnlocked,
                             onCancel = viewModel::exitDiagnosticAppSelection,
                             onClearSelection = viewModel::clearDiagnosticAppSelection,
+                            onApplyStyleSelected = viewModel::applyGlobalStyleToSelectedApps,
+                            onResetSelected = viewModel::resetSelectedAppsOverrides,
                             onExportSelected = viewModel::exportSelectedDiagnosticIconPack,
                         )
                     } else {
@@ -589,6 +615,7 @@ fun MainScreen(
             onSavePng = { viewModel.saveSingleIconToGallery(selectedApp) },
             onSharePng = { viewModel.shareSingleIcon(selectedApp) },
             onPinShortcut = { viewModel.pinShortcut(selectedApp) },
+            onPickCustomGlyph = { customGlyphPickerLauncher.launch(arrayOf("image/*")) },
         )
     }
 
@@ -644,7 +671,7 @@ private fun UpdateAvailableDialog(
         shape = RoundedCornerShape(24.dp),
         title = {
             Text(
-                text = "Update available (${update.latestVersion})",
+                text = stringResource(R.string.update_dialog_title, update.latestVersion),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = InkPrimary,
@@ -691,12 +718,12 @@ private fun UpdateAvailableDialog(
                 ),
                 shape = RoundedCornerShape(999.dp),
             ) {
-                Text("Download")
+                Text(stringResource(R.string.update_dialog_download))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Later", color = InkSecondary)
+                Text(stringResource(R.string.update_dialog_later), color = InkSecondary)
             }
         },
     )
@@ -845,7 +872,7 @@ private fun AmoledSearchPill(
             ) {
                 if (query.isEmpty()) {
                     Text(
-                        text = "Search apps",
+                        text = stringResource(R.string.search_apps_hint),
                         style = MaterialTheme.typography.bodyMedium,
                         color = InkMuted,
                         maxLines = 1,
@@ -906,6 +933,12 @@ private fun IconsTabView(
     onSelectMode: (IconStyleMode) -> Unit,
     onClearFilters: () -> Unit,
     onInspectApp: (com.iconsmith.studio.data.InstalledAppInfo) -> Unit,
+    onLongPressApp: (com.iconsmith.studio.data.InstalledAppInfo) -> Unit = {},
+    newAppsNotInPackCount: Int = 0,
+    newAppsBannerDismissed: Boolean = false,
+    activePackLabel: String = "",
+    onRebuildForNewApps: () -> Unit = {},
+    onDismissNewAppsBanner: () -> Unit = {},
     selectionMode: Boolean = false,
     selectedCount: Int = 0,
     isSelectedForDiagnostic: (com.iconsmith.studio.data.InstalledAppInfo) -> Boolean = { false },
@@ -962,19 +995,19 @@ private fun IconsTabView(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 StudioFilterChip(
-                    label = "All",
+                    label = stringResource(R.string.filter_all),
                     selected = !showOverridesOnly,
                     useRedAccent = false,
                     onClick = onToggleAll,
                 )
                 StudioFilterChip(
-                    label = "Edited ($overrideCount)",
+                    label = stringResource(R.string.filter_edited, overrideCount),
                     selected = showOverridesOnly,
                     useRedAccent = false,
                     onClick = onToggleEdited,
                 )
                 StudioFilterChip(
-                    label = "Compare",
+                    label = stringResource(R.string.filter_compare),
                     selected = showOriginalBadge,
                     useRedAccent = true,
                     leadingIcon = StudioIcons.Compare,
@@ -992,6 +1025,56 @@ private fun IconsTabView(
         }
 
         Spacer(modifier = Modifier.height(10.dp))
+
+        if (newAppsNotInPackCount > 0 && !newAppsBannerDismissed && !selectionMode) {
+            Surface(
+                color = StudioAccentRedTint,
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, StudioAccentRed.copy(alpha = 0.45f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 8.dp),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.new_apps_banner, newAppsNotInPackCount, activePackLabel),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = InkPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(
+                        onClick = onRebuildForNewApps,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.action_rebuild),
+                            color = StudioAccentRed,
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                    }
+                    IconButton(
+                        onClick = onDismissNewAppsBanner,
+                        modifier = Modifier.size(28.dp),
+                    ) {
+                        Icon(
+                            imageVector = StudioIcons.Close,
+                            contentDescription = "Dismiss",
+                            tint = InkSecondary,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                }
+            }
+        }
 
         when {
             isLoadingApps -> {
@@ -1011,7 +1094,7 @@ private fun IconsTabView(
                             strokeWidth = 3.dp,
                         )
                         Text(
-                            text = "Loading installed apps",
+                            text = stringResource(R.string.loading_apps),
                             style = MaterialTheme.typography.bodyMedium,
                             color = InkSecondary,
                         )
@@ -1042,9 +1125,9 @@ private fun IconsTabView(
                             val showingEmptyOverrides = showOverridesOnly && overrideCount == 0
                             Text(
                                 text = when {
-                                    showingEmptyOverrides -> "No edited icons yet"
-                                    allAppsCount == 0 -> "No launchable apps found"
-                                    else -> "No matching apps"
+                                    showingEmptyOverrides -> stringResource(R.string.empty_edited_title)
+                                    allAppsCount == 0 -> stringResource(R.string.empty_no_apps_title)
+                                    else -> stringResource(R.string.empty_no_match_title)
                                 },
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.SemiBold,
@@ -1053,12 +1136,9 @@ private fun IconsTabView(
                             )
                             Text(
                                 text = when {
-                                    showingEmptyOverrides ->
-                                        "Tap any app icon to give it its own style override."
-                                    searchQuery.isNotBlank() ->
-                                        "Try another app name or clear the search filter."
-                                    else ->
-                                        "Tap refresh in the header to scan installed apps again."
+                                    showingEmptyOverrides -> stringResource(R.string.empty_edited_body)
+                                    searchQuery.isNotBlank() -> stringResource(R.string.empty_search_body)
+                                    else -> stringResource(R.string.empty_refresh_body)
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = InkSecondary,
@@ -1076,7 +1156,11 @@ private fun IconsTabView(
                                     .bouncyPress(clearInteraction, pressedScale = 0.94f),
                             ) {
                                 Text(
-                                    text = if (showingEmptyOverrides) "Show all apps" else "Clear filters",
+                                    text = if (showingEmptyOverrides) {
+                                        stringResource(R.string.action_show_all_apps)
+                                    } else {
+                                        stringResource(R.string.action_clear_filters)
+                                    },
                                     style = MaterialTheme.typography.labelLarge.copy(fontSize = 15.sp),
                                 )
                             }
@@ -1118,6 +1202,11 @@ private fun IconsTabView(
                                     onToggleDiagnosticApp(app)
                                 } else {
                                     onInspectApp(app)
+                                }
+                            },
+                            onLongPress = {
+                                if (!selectionMode) {
+                                    onLongPressApp(app)
                                 }
                             },
                             selectionMode = selectionMode,

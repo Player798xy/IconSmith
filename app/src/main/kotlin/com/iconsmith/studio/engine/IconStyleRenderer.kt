@@ -49,14 +49,14 @@ object IconStyleRenderer {
     private const val QUADRATIC_UPPER_SQ = QUADRATIC_UPPER_GRAY * QUADRATIC_UPPER_GRAY // 61504
 
     private const val COLOR_DARK_BG = 0xFF1B1B1D.toInt()
-    private const val COLOR_DARK_BORDER = 0xFF2D2E33.toInt()
+    internal const val COLOR_DARK_BORDER = 0xFF2D2E33.toInt()
     private const val COLOR_DARK_GLYPH = 0xFFF2F0F4.toInt()
 
     private const val COLOR_LIGHT_BG = 0xFFF0F0F3.toInt()
     private const val COLOR_LIGHT_BORDER = 0xFFD8D9DF.toInt()
     private const val COLOR_LIGHT_GLYPH = 0xFF151619.toInt()
 
-    private const val COLOR_ACCENT_RED = 0xFFD71921.toInt()
+    internal const val COLOR_ACCENT_RED = 0xFFD71921.toInt()
 
     fun renderIcon(
         drawable: Drawable,
@@ -81,70 +81,14 @@ object IconStyleRenderer {
         return baos.toByteArray()
     }
 
-    fun renderPackLauncherIcon(size: Int = OUTPUT_SIZE): Bitmap {
-        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bmp)
-        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF0B0C0E.toInt() }
-        val r = size * 0.44f
-        val cx = size / 2f
-        val cy = size / 2f
-        canvas.drawCircle(cx, cy, r, bgPaint)
+    fun renderPackLauncherIcon(size: Int = OUTPUT_SIZE): Bitmap =
+        IconPackAssetRenderer.renderPackLauncherIcon(size)
 
-        val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = COLOR_DARK_BORDER
-            style = Paint.Style.STROKE
-            strokeWidth = max(2f, size * 0.015f)
-        }
-        canvas.drawCircle(cx, cy, r, borderPaint)
-
-        // Map 108dp adaptive safe-zone (radius 36 around 54,54) into the AMOLED badge circle
-        val scale = r / 36f
-        fun sx(v: Float): Float = cx + (v - 54f) * scale
-        fun sy(v: Float): Float = cy + (v - 54f) * scale
-
-        val inkPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFF3F3F5.toInt() }
-        val anvilPath = Path().apply {
-            moveTo(sx(26f), sy(53f))
-            lineTo(sx(78f), sy(53f))
-            lineTo(sx(78f), sy(59f))
-            lineTo(sx(64f), sy(59f))
-            lineTo(sx(64f), sy(67f))
-            lineTo(sx(72f), sy(73.5f))
-            lineTo(sx(72f), sy(77f))
-            lineTo(sx(36f), sy(77f))
-            lineTo(sx(36f), sy(73.5f))
-            lineTo(sx(44f), sy(67f))
-            lineTo(sx(44f), sy(60f))
-            cubicTo(
-                sx(35.5f), sy(60f),
-                sx(29f), sy(57f),
-                sx(26f), sy(53f),
-            )
-            close()
-        }
-        canvas.drawPath(anvilPath, inkPaint)
-
-        val tilePath = Path().apply {
-            fillType = Path.FillType.EVEN_ODD
-            addRoundRect(
-                RectF(sx(42f), sy(29f), sx(59f), sy(46f)),
-                4f * scale,
-                4f * scale,
-                Path.Direction.CW,
-            )
-            addRoundRect(
-                RectF(sx(46.2f), sy(33.2f), sx(54.8f), sy(41.8f)),
-                2f * scale,
-                2f * scale,
-                Path.Direction.CW,
-            )
-        }
-        canvas.drawPath(tilePath, inkPaint)
-
-        val sparkPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = COLOR_ACCENT_RED }
-        canvas.drawCircle(sx(67.5f), sy(37.5f), 4.2f * scale, sparkPaint)
-        return bmp
-    }
+    fun renderCalendarDayIcon(
+        day: Int,
+        config: IconStyleConfig,
+        outputSize: Int = OUTPUT_SIZE,
+    ): Bitmap = IconPackAssetRenderer.renderCalendarDayIcon(day, config, outputSize)
 
     internal data class ResolvedPaletteColors(
         val bgColor: Int,
@@ -165,28 +109,14 @@ object IconStyleRenderer {
         )
     }
 
-    fun renderFallbackIconBack(config: IconStyleConfig, size: Int = OUTPUT_SIZE): Bitmap {
-        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bmp)
-        drawBadge(canvas, size, config)
-        return bmp
-    }
+    fun renderFallbackIconBack(config: IconStyleConfig, size: Int = OUTPUT_SIZE): Bitmap =
+        IconPackAssetRenderer.renderFallbackIconBack(config, size)
 
-    fun renderFallbackIconUpon(config: IconStyleConfig, size: Int = OUTPUT_SIZE): Bitmap {
-        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bmp)
-        drawBadgeBorder(canvas, size, config)
-        return bmp
-    }
+    fun renderFallbackIconUpon(config: IconStyleConfig, size: Int = OUTPUT_SIZE): Bitmap =
+        IconPackAssetRenderer.renderFallbackIconUpon(config, size)
 
-    fun renderFallbackIconMask(config: IconStyleConfig, size: Int = OUTPUT_SIZE): Bitmap {
-        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bmp)
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK }
-        val rect = badgeRect(size, config.shape, config.iconScale)
-        drawShapeOutline(canvas, config.shape, rect, paint, insetStroke = false)
-        return bmp
-    }
+    fun renderFallbackIconMask(config: IconStyleConfig, size: Int = OUTPUT_SIZE): Bitmap =
+        IconPackAssetRenderer.renderFallbackIconMask(config, size)
 
     internal data class GlyphExtractionResult(
         val mask: FloatArray,
@@ -3758,7 +3688,7 @@ object IconStyleRenderer {
         )
     }
 
-    private fun badgeRect(
+    internal fun badgeRect(
         size: Int,
         shape: IconShape,
         iconScale: Float = IconStyleConfig.DEFAULT_ICON_SCALE,
@@ -3792,7 +3722,7 @@ object IconStyleRenderer {
         }
     }
 
-    private fun drawShapeOutline(
+    internal fun drawShapeOutline(
         canvas: Canvas,
         shape: IconShape,
         rect: RectF,
@@ -3827,7 +3757,7 @@ object IconStyleRenderer {
         return RectF(rect.left + safeHalf, rect.top + safeHalf, rect.right - safeHalf, rect.bottom - safeHalf)
     }
 
-    private fun drawBadge(canvas: Canvas, size: Int, config: IconStyleConfig) {
+    internal fun drawBadge(canvas: Canvas, size: Int, config: IconStyleConfig) {
         drawBadgeFill(canvas, size, config)
         drawBadgeBorder(canvas, size, config)
     }
@@ -3892,7 +3822,7 @@ object IconStyleRenderer {
         }
     }
 
-    private fun drawBadgeBorder(canvas: Canvas, size: Int, config: IconStyleConfig) {
+    internal fun drawBadgeBorder(canvas: Canvas, size: Int, config: IconStyleConfig) {
         if (!config.subtleBorder || config.shape == IconShape.NO_MASK) return
         val paletteColors = resolvePaletteColors(config)
         val bgColor = paletteColors.bgColor

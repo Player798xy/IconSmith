@@ -34,16 +34,16 @@ private object SideloadPackDistributor : PackDistributor {
 
     override fun buildTitleFallback(): String = "Building Icon Pack APK..."
 
-    override fun isGeneratedPackInstalled(context: Context): Boolean =
+    override fun isGeneratedPackInstalled(context: Context, packageName: String): Boolean =
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 context.packageManager.getPackageInfo(
-                    IconPackApkBuilder.DEFAULT_PACK_PACKAGE,
+                    packageName,
                     PackageManager.PackageInfoFlags.of(0L),
                 )
             } else {
                 @Suppress("DEPRECATION")
-                context.packageManager.getPackageInfo(IconPackApkBuilder.DEFAULT_PACK_PACKAGE, 0)
+                context.packageManager.getPackageInfo(packageName, 0)
             }
             true
         } catch (_: PackageManager.NameNotFoundException) {
@@ -76,6 +76,8 @@ private object SideloadPackDistributor : PackDistributor {
         apps: List<InstalledAppInfo>,
         globalConfig: IconStyleConfig,
         perAppOverrides: Map<String, IconStyleConfig>,
+        packPackageName: String,
+        packLabel: String,
         onProgress: (DistributionProgress) -> Unit,
     ): PackDistributionResult {
         repository.clearMemoryCaches()
@@ -100,7 +102,14 @@ private object SideloadPackDistributor : PackDistributor {
             )
         }
 
-        onProgress(DistributionProgress(0.90f, "Compiling resources.arsc & appfilter.xml..."))
+        onProgress(DistributionProgress(0.88f, "Generating dynamic calendar (31 days)..."))
+        val calendarDayPngs = (1..31).map { day ->
+            InstalledAppsRepository.encodeBitmapToPngAndRecycle(
+                IconStyleRenderer.renderCalendarDayIcon(day, globalConfig, IconStyleRenderer.OUTPUT_SIZE),
+            )
+        }
+
+        onProgress(DistributionProgress(0.92f, "Compiling resources.arsc & appfilter.xml..."))
         val packIconPng = InstalledAppsRepository.encodeBitmapToPngAndRecycle(
             IconStyleRenderer.renderPackLauncherIcon(),
         )
@@ -117,17 +126,18 @@ private object SideloadPackDistributor : PackDistributor {
         val versionCode = ((System.currentTimeMillis() / 1000L) - 1_700_000_000L).toInt().coerceAtLeast(1)
         val versionName = SimpleDateFormat("yyyy.MM.dd.HHmm", Locale.US).format(Date())
 
-        val workDir = File(context.cacheDir, "apk_build")
+        val slotSuffix = packPackageName.substringAfterLast('.').ifBlank { "autopack" }
+        val workDir = File(context.cacheDir, "apk_build_$slotSuffix")
         val outputDir = File(context.filesDir, "generated_packs")
-        val outputApk = File(outputDir, "iconsmith_pack.apk")
+        val outputApk = File(outputDir, "iconsmith_${slotSuffix}.apk")
         val keystoreFile = File(context.filesDir, "autopack_keystore.p12")
 
         onProgress(DistributionProgress(0.96f, "Signing Icon Pack APK (v1/v2/v3)..."))
         val builtApk = try {
             IconPackApkBuilder.buildSignedApk(
                 request = IconPackApkBuilder.BuildRequest(
-                    packageName = IconPackApkBuilder.DEFAULT_PACK_PACKAGE,
-                    packLabel = IconPackApkBuilder.DEFAULT_PACK_LABEL,
+                    packageName = packPackageName,
+                    packLabel = packLabel,
                     versionCode = versionCode,
                     versionName = versionName,
                     packIconPng = packIconPng,
@@ -135,6 +145,7 @@ private object SideloadPackDistributor : PackDistributor {
                     iconMaskPng = maskPng,
                     iconUponPng = uponPng,
                     entries = entries,
+                    calendarDayPngs = calendarDayPngs,
                 ),
                 workDir = workDir,
                 outputApk = outputApk,

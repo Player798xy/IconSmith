@@ -19,11 +19,13 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.horizontalScroll
@@ -608,6 +610,7 @@ fun MaterialSwitchRow(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun FloatingAppIconTile(
     app: InstalledAppInfo,
@@ -618,6 +621,7 @@ fun FloatingAppIconTile(
     loadPreview: suspend (InstalledAppInfo, IconStyleConfig) -> Bitmap?,
     loadOriginalDrawable: (InstalledAppInfo) -> Drawable?,
     onClick: () -> Unit,
+    onLongPress: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     selectionMode: Boolean = false,
     isSelectedForDiagnostic: Boolean = false,
@@ -666,10 +670,11 @@ fun FloatingAppIconTile(
                     Modifier
                 },
             )
-            .clickable(
+            .combinedClickable(
                 interactionSource = interactionSource,
                 indication = LocalIndication.current,
                 onClick = onClick,
+                onLongClick = onLongPress,
             )
             .padding(horizontal = 4.dp, vertical = 7.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -752,375 +757,6 @@ fun FloatingAppIconTile(
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
         )
-    }
-}
-
-@Composable
-fun FloatingBottomActionBar(
-    activeTab: StudioTab,
-    onSelectTab: (StudioTab) -> Unit,
-    appCount: Int,
-    isPackInstalled: Boolean,
-    supportsDirectApkInstall: Boolean,
-    fullActionDescription: String,
-    isBuilding: Boolean,
-    buildStatusText: String?,
-    buildProgress: Float,
-    showApplyButton: Boolean,
-    onPrimaryClick: () -> Unit,
-    onGuideClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    pageProgress: Float? = null,
-) {
-    val animatedBuildProgress by animateFloatAsState(
-        targetValue = buildProgress.coerceIn(0f, 1f),
-        animationSpec = spring(dampingRatio = 0.92f, stiffness = 380f),
-        label = "build_progress_smooth",
-    )
-    val compactCtaLabel = when {
-        isBuilding -> "${(buildProgress.coerceIn(0f, 1f) * 100).roundToInt()}%"
-        !supportsDirectApkInstall -> "Export ($appCount)"
-        isPackInstalled -> "Update ($appCount)"
-        else -> "Build ($appCount)"
-    }
-    val ctaInteraction = remember { MutableInteractionSource() }
-    val applyInteraction = remember { MutableInteractionSource() }
-
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .background(AmoledBlack),
-    ) {
-        HorizontalDivider(thickness = 0.5.dp, color = HairlineDivider)
-
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 16.dp)
-                .padding(top = 10.dp, bottom = 12.dp),
-        ) {
-            if (isBuilding) {
-                Surface(
-                    color = SurfaceContainer,
-                    shape = RoundedCornerShape(18.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 10.dp),
-                ) {
-                    Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = buildStatusText ?: "Building icon pack...",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = InkPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "${(animatedBuildProgress * 100).roundToInt()}%",
-                                style = TabularValueStyle,
-                                color = StudioAccentRed,
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(6.dp))
-                        LinearProgressIndicator(
-                            progress = { animatedBuildProgress },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(5.dp)
-                                .clip(RoundedCornerShape(999.dp)),
-                            color = StudioAccentRed,
-                            trackColor = SurfaceHigh,
-                        )
-                    }
-                }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                // Material 3 Floating Tab Capsule synced live to horizontal pager offset
-                Surface(
-                    color = SurfaceContainer,
-                    shape = RoundedCornerShape(999.dp),
-                ) {
-                    val tabBounds = remember { mutableStateMapOf<StudioTab, Pair<Float, Float>>() }
-                    val iconsBounds = tabBounds[StudioTab.ICONS]
-                    val styleBounds = tabBounds[StudioTab.STYLE]
-                    val activeBounds = tabBounds[activeTab]
-
-                    val livePair = if (pageProgress != null && iconsBounds != null && styleBounds != null) {
-                        val t = pageProgress.coerceIn(0f, 1f)
-                        val x = iconsBounds.first + (styleBounds.first - iconsBounds.first) * t
-                        val w = iconsBounds.second + (styleBounds.second - iconsBounds.second) * t
-                        x to w
-                    } else {
-                        null
-                    }
-
-                    val springX by animateFloatAsState(
-                        targetValue = activeBounds?.first ?: 0f,
-                        animationSpec = StudioMotion.PillSlideSpring,
-                        label = "tab_pill_x",
-                    )
-                    val springW by animateFloatAsState(
-                        targetValue = activeBounds?.second ?: 0f,
-                        animationSpec = StudioMotion.PillSlideSpring,
-                        label = "tab_pill_w",
-                    )
-                    val pillX = livePair?.first ?: springX
-                    val pillW = livePair?.second ?: springW
-                    val density = LocalDensity.current
-
-                    Box(modifier = Modifier.padding(4.dp)) {
-                        if (pillW > 0f) {
-                            Box(
-                                modifier = Modifier
-                                    .width(with(density) { pillW.toDp() })
-                                    .height(52.dp)
-                                    .graphicsLayer { translationX = pillX }
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .background(InkPrimary),
-                            )
-                        }
-
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(2.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            StudioTab.entries.forEach { tab ->
-                                val selected = tab == activeTab
-                                val interactionSource = remember(tab) { MutableInteractionSource() }
-                                val pillFg by animateColorAsState(
-                                    targetValue = if (selected) AmoledBlack else InkSecondary,
-                                    animationSpec = StudioMotion.ColorSpec,
-                                    label = "nav_pill_fg",
-                                )
-                                Row(
-                                    modifier = Modifier
-                                        .height(52.dp)
-                                        .onGloballyPositioned { coords ->
-                                            tabBounds[tab] =
-                                                coords.positionInParent().x to coords.size.width.toFloat()
-                                        }
-                                        .bouncyPress(interactionSource, pressedScale = 0.94f)
-                                        .clip(RoundedCornerShape(999.dp))
-                                        .clickable(
-                                            interactionSource = interactionSource,
-                                            indication = LocalIndication.current,
-                                            onClick = { onSelectTab(tab) },
-                                        )
-                                        .padding(horizontal = 16.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(7.dp),
-                                ) {
-                                    Icon(
-                                        imageVector = if (tab == StudioTab.ICONS) StudioIcons.Apps else StudioIcons.Tune,
-                                        contentDescription = null,
-                                        tint = pillFg,
-                                        modifier = Modifier.size(19.dp),
-                                    )
-                                    Text(
-                                        text = if (tab == StudioTab.ICONS) "Icons" else "Style",
-                                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 15.sp),
-                                        color = pillFg,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // Larger Primary Material 3 Pill CTA
-                Button(
-                    onClick = onPrimaryClick,
-                    enabled = !isBuilding && appCount > 0,
-                    interactionSource = ctaInteraction,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(60.dp)
-                        .bouncyPress(ctaInteraction, enabled = !isBuilding && appCount > 0, pressedScale = 0.95f)
-                        .semantics { contentDescription = fullActionDescription },
-                    shape = RoundedCornerShape(999.dp),
-                    contentPadding = PaddingValues(horizontal = 16.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = StudioAccentRed,
-                        contentColor = InkPrimary,
-                        disabledContainerColor = SurfaceContainer,
-                        disabledContentColor = InkMuted,
-                    ),
-                ) {
-                    Text(
-                        text = compactCtaLabel,
-                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 15.sp),
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-
-                if (showApplyButton) {
-                    FilledTonalIconButton(
-                        onClick = onGuideClick,
-                        interactionSource = applyInteraction,
-                        modifier = Modifier
-                            .size(60.dp)
-                            .bouncyPress(applyInteraction, pressedScale = 0.90f),
-                        colors = IconButtonDefaults.filledTonalIconButtonColors(
-                            containerColor = SurfaceHigh,
-                            contentColor = InkPrimary,
-                        ),
-                    ) {
-                        Icon(
-                            imageVector = StudioIcons.Check,
-                            contentDescription = "Apply pack",
-                            modifier = Modifier.size(24.dp),
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun DiagnosticSelectionBottomBar(
-    selectedCount: Int,
-    isBuilding: Boolean,
-    onCancel: () -> Unit,
-    onClearSelection: () -> Unit,
-    onExportSelected: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val cancelInteraction = remember { MutableInteractionSource() }
-    val clearInteraction = remember { MutableInteractionSource() }
-    val exportInteraction = remember { MutableInteractionSource() }
-
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .navigationBarsPadding()
-            .padding(horizontal = 16.dp)
-            .padding(top = 10.dp, bottom = 12.dp),
-    ) {
-        Surface(
-            color = SurfaceLow,
-            shape = RoundedCornerShape(30.dp),
-            border = BorderStroke(1.dp, HairlineDivider),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                FilledTonalIconButton(
-                    onClick = onCancel,
-                    interactionSource = cancelInteraction,
-                    modifier = Modifier
-                        .size(44.dp)
-                        .bouncyPress(cancelInteraction, pressedScale = 0.90f),
-                    colors = IconButtonDefaults.filledTonalIconButtonColors(
-                        containerColor = SurfaceContainer,
-                        contentColor = InkPrimary,
-                    ),
-                ) {
-                    Icon(
-                        imageVector = StudioIcons.Close,
-                        contentDescription = "Cancel selection",
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(1.dp),
-                ) {
-                    Text(
-                        text = "$selectedCount selected",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = InkPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = "Tap icons to include",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = InkSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-
-                if (selectedCount > 0) {
-                    Surface(
-                        color = SurfaceContainer,
-                        shape = RoundedCornerShape(999.dp),
-                        modifier = Modifier
-                            .height(40.dp)
-                            .bouncyPress(clearInteraction, pressedScale = 0.93f)
-                            .clip(RoundedCornerShape(999.dp))
-                            .clickable(
-                                interactionSource = clearInteraction,
-                                indication = LocalIndication.current,
-                                onClick = onClearSelection,
-                            ),
-                    ) {
-                        Box(
-                            modifier = Modifier.padding(horizontal = 10.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = "Clear",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = InkPrimary,
-                                maxLines = 1,
-                                softWrap = false,
-                            )
-                        }
-                    }
-                }
-
-                val canExport = selectedCount > 0 && !isBuilding
-                Button(
-                    onClick = onExportSelected,
-                    enabled = canExport,
-                    interactionSource = exportInteraction,
-                    modifier = Modifier
-                        .height(48.dp)
-                        .bouncyPress(exportInteraction, enabled = canExport, pressedScale = 0.95f),
-                    shape = RoundedCornerShape(999.dp),
-                    contentPadding = PaddingValues(horizontal = 14.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = StudioAccentRed,
-                        contentColor = InkPrimary,
-                        disabledContainerColor = SurfaceContainer,
-                        disabledContentColor = InkMuted,
-                    ),
-                ) {
-                    Text(
-                        text = if (selectedCount > 0) "Export ($selectedCount)" else "Export",
-                        style = MaterialTheme.typography.labelLarge,
-                        maxLines = 1,
-                        softWrap = false,
-                    )
-                }
-            }
-        }
     }
 }
 

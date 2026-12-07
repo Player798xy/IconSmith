@@ -67,6 +67,7 @@ data class IconStyleConfig(
     val fallbackBw: Boolean = true,
     val fallbackTint: Boolean = false,
     val glyphLineClassicFallback: Boolean = false,
+    val customGlyphId: String? = null,
 ) {
     fun withBadgeShape(newShape: IconShape): IconStyleConfig {
         val syncedScene = when (newShape) {

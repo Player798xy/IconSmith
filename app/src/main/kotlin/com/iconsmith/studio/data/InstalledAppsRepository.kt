@@ -22,6 +22,7 @@ import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.media.MediaScannerConnection
+import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
@@ -36,6 +37,7 @@ import com.iconsmith.studio.engine.IconColorMath
 import com.iconsmith.studio.engine.IconStyleConfig
 import com.iconsmith.studio.engine.IconStyleRenderer
 import com.iconsmith.studio.engine.IconStyleMode
+import com.iconsmith.studio.engine.StudioGlyphLibrary
 import org.xmlpull.v1.XmlPullParser
 import java.io.File
 import java.nio.charset.StandardCharsets
@@ -101,7 +103,10 @@ class InstalledAppsRepository(private val context: Context) {
     private val drawableSourceCache = ConcurrentHashMap<String, String>()
     private val cleanResourcesCache = LruCache<String, Resources>(24)
     private val renderedCacheDir: File by lazy {
-        File(context.cacheDir, RENDERED_CACHE_DIR_NAME).apply { mkdirs() }
+        File(context.cacheDir, RenderedIconDiskCache.DIR_NAME).apply { mkdirs() }
+    }
+    private val customGlyphDir: File by lazy {
+        File(context.filesDir, "custom_glyphs").apply { mkdirs() }
     }
     // Bound extraction cache by memory (12 MB) using compact 1-byte/px masks (~24-48 apps max).
     private val extractionCache = object : LruCache<String, CachedGlyphExtraction>(12 * 1024) {
@@ -110,71 +115,25 @@ class InstalledAppsRepository(private val context: Context) {
 
     companion object {
         private const val ANDROID_NS = "http://schemas.android.com/apk/res/android"
-        private const val GENERATED_PACK_PACKAGE = "com.iconsmith.autopack"
+        private val GENERATED_PACK_PACKAGES = PackSlot.entries.mapTo(HashSet()) { it.packageName }
         private const val SHORTCUT_ICON_SIZE = 192
         internal const val DIAGNOSTIC_ROWS_PER_SHEET = 12
-        internal const val RENDERED_CACHE_DIR_NAME = "rendered_icon_cache_v1"
-        internal const val DEFAULT_DISK_CACHE_MAX_BYTES = 48L * 1024L * 1024L
-        internal const val DEFAULT_DISK_CACHE_TARGET_BYTES = 32L * 1024L * 1024L
+        internal const val DEFAULT_DISK_CACHE_MAX_BYTES = RenderedIconDiskCache.DEFAULT_MAX_BYTES
+        internal const val DEFAULT_DISK_CACHE_TARGET_BYTES = RenderedIconDiskCache.DEFAULT_TARGET_BYTES
         private const val STREAM_BUFFER_SIZE = 16 * 1024
+        private const val MAX_CUSTOM_GLYPH_SIZE = 512
 
         internal fun renderedIconCacheKey(
             app: InstalledAppInfo,
             config: IconStyleConfig,
             outputSize: Int,
-        ): String {
-            val signature = buildString(256) {
-                append("v1|")
-                append(app.componentInfo).append('|')
-                append(app.lastUpdateTime).append('|')
-                append(outputSize).append('|')
-                append(config.mode.name).append('|')
-                append(config.shape.name).append('|')
-                append(config.sceneShape.name).append('|')
-                append(config.bgColor).append('|')
-                append(config.glyphColor).append('|')
-                append(config.contrast).append('|')
-                append(config.dotGridSize).append('|')
-                append(config.iconScale).append('|')
-                append(config.glyphScale).append('|')
-                append(config.invertGlyph).append('|')
-                append(config.depthEffect).append('|')
-                append(config.redAccent).append('|')
-                append(config.subtleBorder).append('|')
-                append(config.glyphLineClassicFallback)
-            }
-            val digest = MessageDigest.getInstance("SHA-256")
-                .digest(signature.toByteArray(StandardCharsets.UTF_8))
-            return buildString(24) {
-                for (i in 0 until 12) {
-                    val b = digest[i].toInt() and 0xFF
-                    append(((b ushr 4) and 0xF).toString(16))
-                    append((b and 0xF).toString(16))
-                }
-            }
-        }
+        ): String = RenderedIconDiskCache.cacheKey(app, config, outputSize)
 
         internal fun pruneRenderedDiskCacheDir(
             cacheDir: File,
             maxBytes: Long = DEFAULT_DISK_CACHE_MAX_BYTES,
             targetBytes: Long = DEFAULT_DISK_CACHE_TARGET_BYTES,
-        ) {
-            if (!cacheDir.isDirectory) return
-            val files = cacheDir.listFiles()?.filter { it.isFile } ?: return
-            var totalBytes = 0L
-            for (file in files) {
-                totalBytes += file.length()
-            }
-            if (totalBytes <= maxBytes) return
-            val sortedOldestFirst = files.sortedBy { it.lastModified() }
-            for (file in sortedOldestFirst) {
-                if (totalBytes <= targetBytes) break
-                val len = file.length()
-                if (file.delete()) {
-                    totalBytes -= len
-                }
-            }
-        }
+        ) = RenderedIconDiskCache.pruneDir(cacheDir, maxBytes, targetBytes)
 
         internal fun isAndroidBinaryXmlHeader(header: ByteArray, length: Int): Boolean =
             length >= 4 &&
@@ -286,7 +245,7 @@ class InstalledAppsRepository(private val context: Context) {
         for (ri in sorted) {
             val act = ri.activityInfo ?: continue
             val pkg = act.packageName
-            if (pkg == GENERATED_PACK_PACKAGE) continue
+            if (pkg in GENERATED_PACK_PACKAGES) continue
 
             val cls = act.name
             val componentKey = "ComponentInfo{$pkg/$cls}"
@@ -733,13 +692,65 @@ class InstalledAppsRepository(private val context: Context) {
         cleanResourcesCache.evictAll()
     }
 
+    fun importCustomGlyphImage(uri: Uri): String? =
+        try {
+            val decoded = context.contentResolver.openInputStream(uri)?.use { stream ->
+                BitmapFactory.decodeStream(stream)
+            } ?: return null
+            val maxDim = maxOf(decoded.width, decoded.height)
+            val scaled = if (maxDim > MAX_CUSTOM_GLYPH_SIZE && maxDim > 0) {
+                val scale = MAX_CUSTOM_GLYPH_SIZE.toFloat() / maxDim.toFloat()
+                val w = (decoded.width * scale).roundToInt().coerceAtLeast(1)
+                val h = (decoded.height * scale).roundToInt().coerceAtLeast(1)
+                Bitmap.createScaledBitmap(decoded, w, h, true).also {
+                    if (it !== decoded) decoded.recycle()
+                }
+            } else {
+                decoded
+            }
+            val pngBytes = encodeBitmapToPngAndRecycle(scaled)
+            val hash = RenderedIconDiskCache.sha256Hex(pngBytes, hexChars = 12)
+            val fileName = "custom_$hash.png"
+            val target = File(customGlyphDir, fileName)
+            RenderedIconDiskCache.writeAtomically(target) { tmp ->
+                tmp.writeBytes(pngBytes)
+            }
+            "${StudioGlyphLibrary.PREFIX_FILE}$fileName"
+        } catch (_: Throwable) {
+            null
+        }
+
+    private fun resolveSourceDrawable(
+        app: InstalledAppInfo,
+        config: IconStyleConfig,
+    ): Drawable? {
+        val customId = config.customGlyphId?.trim()
+        if (!customId.isNullOrEmpty()) {
+            if (customId.startsWith(StudioGlyphLibrary.PREFIX_BUILTIN)) {
+                StudioGlyphLibrary.renderBuiltinGlyphDrawable(customId, context.resources)?.let {
+                    return it
+                }
+            } else if (customId.startsWith(StudioGlyphLibrary.PREFIX_FILE)) {
+                val fileName = customId.removePrefix(StudioGlyphLibrary.PREFIX_FILE)
+                val file = File(customGlyphDir, fileName)
+                if (file.isFile) {
+                    val bmp = BitmapFactory.decodeFile(file.absolutePath)
+                    if (bmp != null) {
+                        return BitmapDrawable(context.resources, bmp)
+                    }
+                }
+            }
+        }
+        return getOriginalDrawable(app)
+    }
+
     private fun renderWithCachedExtraction(
         app: InstalledAppInfo,
         config: IconStyleConfig,
         size: Int,
     ): Bitmap? {
-        val drawable = getOriginalDrawable(app) ?: return null
-        val key = "${app.componentInfo}|${config.contrast}|${config.invertGlyph}"
+        val drawable = resolveSourceDrawable(app, config) ?: return null
+        val key = "${app.componentInfo}|${config.contrast}|${config.invertGlyph}|${config.customGlyphId.orEmpty()}"
         val extraction = extractionCache.get(key)?.toResult() ?: IconStyleRenderer.extractGlyphResult(
             drawable = drawable,
             contrast = config.contrast,
@@ -759,8 +770,8 @@ class InstalledAppsRepository(private val context: Context) {
         config: IconStyleConfig,
         size: Int = IconStyleRenderer.OUTPUT_SIZE,
     ): Bitmap? {
-        val drawable = getOriginalDrawable(app) ?: return null
-        val key = "${app.componentInfo}|${config.contrast}|${config.invertGlyph}"
+        val drawable = resolveSourceDrawable(app, config) ?: return null
+        val key = "${app.componentInfo}|${config.contrast}|${config.invertGlyph}|${config.customGlyphId.orEmpty()}"
         val extraction = extractionCache.get(key)?.toResult() ?: IconStyleRenderer.extractGlyphResult(
             drawable = drawable,
             contrast = config.contrast,
@@ -782,20 +793,12 @@ class InstalledAppsRepository(private val context: Context) {
         }
         val bmp = renderForExport(app, config, size) ?: return null
         val pngBytes = encodeBitmapToPngAndRecycle(bmp)
-        renderedCacheDir.mkdirs()
         @Suppress("DEPRECATION")
-        val tmpFile = File(renderedCacheDir, "${cacheFile.name}.${Thread.currentThread().id}.tmp")
-        try {
-            tmpFile.writeBytes(pngBytes)
-            if (cacheFile.exists()) {
-                cacheFile.delete()
-            }
-            if (!tmpFile.renameTo(cacheFile)) {
-                tmpFile.copyTo(cacheFile, overwrite = true)
-                tmpFile.delete()
-            }
-        } finally {
-            tmpFile.delete()
+        RenderedIconDiskCache.writeAtomically(
+            target = cacheFile,
+            uniqueSuffix = Thread.currentThread().id.toString(),
+        ) { tmp ->
+            tmp.writeBytes(pngBytes)
         }
         return cacheFile
     }
@@ -1228,7 +1231,7 @@ class InstalledAppsRepository(private val context: Context) {
         if (!ShortcutManagerCompat.isRequestPinShortcutSupported(context)) {
             return false
         }
-        val drawable = getOriginalDrawable(app) ?: return false
+        val drawable = resolveSourceDrawable(app, config) ?: return false
         // Cap shortcut icon at 192px (~147 KB raw) to stay well below Binder's 1 MB IPC limit.
         val bmp = IconStyleRenderer.renderIcon(drawable, config, SHORTCUT_ICON_SIZE)
         val launchIntent = Intent(Intent.ACTION_MAIN).apply {

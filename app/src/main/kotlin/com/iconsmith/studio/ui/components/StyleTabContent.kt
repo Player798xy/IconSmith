@@ -2,6 +2,7 @@ package com.iconsmith.studio.ui.components
 
 import android.graphics.Bitmap
 import android.graphics.drawable.Drawable
+import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.spring
@@ -61,11 +62,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.iconsmith.studio.R
 import com.iconsmith.studio.data.InstalledAppInfo
+import com.iconsmith.studio.data.PackSlot
 import com.iconsmith.studio.data.StylePreset
 import com.iconsmith.studio.engine.IconShape
 import com.iconsmith.studio.engine.IconStyleConfig
@@ -113,6 +117,12 @@ fun StyleTabContent(
     onGlyphLineClassicFallbackChange: (Boolean) -> Unit,
     onApplyThemeParkPreset: () -> Unit,
     onResetStyle: () -> Unit,
+    onApplyMonetPalette: (Boolean) -> Unit = {},
+    supportsDirectApkInstall: Boolean = false,
+    activePackSlot: PackSlot = PackSlot.PRIMARY,
+    slotLabels: Map<Int, String> = emptyMap(),
+    onSelectPackSlot: (PackSlot) -> Unit = {},
+    onUpdateSlotLabel: (String) -> Unit = {},
     onSavePreset: (String) -> Unit = {},
     onApplyPreset: (StylePreset) -> Unit = {},
     onDeletePreset: (String) -> Unit = {},
@@ -179,6 +189,51 @@ fun StyleTabContent(
                     onSelectGlyphColor = onSelectGlyphColor,
                     onSwapColors = onSwapColors,
                 )
+
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Button(
+                            onClick = { onApplyMonetPalette(true) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(40.dp),
+                            shape = RoundedCornerShape(999.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = SurfaceContainer,
+                                contentColor = InkPrimary,
+                            ),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.monet_dark),
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1,
+                            )
+                        }
+                        Button(
+                            onClick = { onApplyMonetPalette(false) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(40.dp),
+                            shape = RoundedCornerShape(999.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = SurfaceContainer,
+                                contentColor = InkPrimary,
+                            ),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.monet_light),
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
 
                 Spacer(modifier = Modifier.height(10.dp))
 
@@ -322,8 +377,35 @@ fun StyleTabContent(
                 )
             }
 
+            if (supportsDirectApkInstall) {
+                AmoledSectionCard(title = stringResource(R.string.pack_slot_section)) {
+                    Text(
+                        text = stringResource(R.string.pack_slot_subtitle),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = InkSecondary,
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    ConnectedSegmentBar(
+                        options = PackSlot.entries,
+                        selected = activePackSlot,
+                        onSelect = onSelectPackSlot,
+                        labelProvider = { "Slot ${it.index + 1}" },
+                        accentRed = true,
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    OutlinedTextField(
+                        value = slotLabels[activePackSlot.index].orEmpty(),
+                        onValueChange = onUpdateSlotLabel,
+                        singleLine = true,
+                        label = { Text(stringResource(R.string.pack_slot_name_label)) },
+                        placeholder = { Text(activePackSlot.defaultLabel, color = InkMuted) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+
             AmoledSectionCard(
-                title = "Presets & Backup",
+                title = stringResource(R.string.presets_backup_title),
                 trailing = {
                     val saveInteraction = remember { MutableInteractionSource() }
                     Surface(
@@ -443,7 +525,7 @@ fun StyleTabContent(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "Export backup",
+                            text = stringResource(R.string.export_backup),
                             style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
                             maxLines = 1,
                         )
@@ -467,7 +549,7 @@ fun StyleTabContent(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "Import backup",
+                            text = stringResource(R.string.import_backup),
                             style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
                             maxLines = 1,
                         )

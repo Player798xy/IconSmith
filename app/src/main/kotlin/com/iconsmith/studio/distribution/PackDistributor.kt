@@ -5,6 +5,7 @@ import android.content.Intent
 import androidx.activity.result.ActivityResultLauncher
 import com.iconsmith.studio.data.InstalledAppInfo
 import com.iconsmith.studio.data.InstalledAppsRepository
+import com.iconsmith.studio.data.PackSlot
 import com.iconsmith.studio.engine.IconStyleConfig
 import java.io.File
 
@@ -25,7 +26,10 @@ interface PackDistributor {
 
     fun buildTitleFallback(): String
 
-    fun isGeneratedPackInstalled(context: Context): Boolean
+    fun isGeneratedPackInstalled(
+        context: Context,
+        packageName: String = PackSlot.PRIMARY.packageName,
+    ): Boolean
 
     fun guideTitle(isSamsung: Boolean): String
 
@@ -39,6 +43,8 @@ interface PackDistributor {
         apps: List<InstalledAppInfo>,
         globalConfig: IconStyleConfig,
         perAppOverrides: Map<String, IconStyleConfig>,
+        packPackageName: String = PackSlot.PRIMARY.packageName,
+        packLabel: String = PackSlot.PRIMARY.defaultLabel,
         onProgress: (DistributionProgress) -> Unit,
     ): PackDistributionResult
 
