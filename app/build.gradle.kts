@@ -12,6 +12,8 @@ val keystoreProperties = Properties().apply {
   }
 }
 
+val appVersionName = "1.5.0"
+
 android {
   namespace = "com.iconsmith.studio"
   compileSdk = 36
@@ -20,8 +22,10 @@ android {
     minSdk = 26
     targetSdk = 36
     versionCode = 23
-    versionName = "1.5.0"
+    versionName = appVersionName
   }
+
+  base.archivesName.set("IconSmith-v$appVersionName")
 
   signingConfigs {
     create("release") {
