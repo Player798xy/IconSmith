@@ -1,6 +1,7 @@
 package com.iconsmith.studio.data
 
 import android.content.ComponentName
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
@@ -20,7 +21,10 @@ import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
+import android.media.MediaScannerConnection
 import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import android.util.DisplayMetrics
 import android.util.LruCache
 import android.util.TypedValue
@@ -35,6 +39,7 @@ import com.iconsmith.studio.engine.IconStyleMode
 import org.xmlpull.v1.XmlPullParser
 import java.io.File
 import java.nio.charset.StandardCharsets
+import java.security.MessageDigest
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.zip.ZipEntry
@@ -158,6 +163,26 @@ class InstalledAppsRepository(private val context: Context) {
             return if (error.isNullOrBlank()) base else "$base | ERROR=$error"
         }
 
+        internal fun deterministicDrawableName(packageName: String, componentInfo: String): String {
+            val rawSlug = packageName
+                .lowercase(Locale.ROOT)
+                .replace(Regex("[^a-z0-9]"), "_")
+                .trim('_')
+                .take(24)
+                .trim('_')
+                .ifEmpty { "app" }
+            val digest = MessageDigest.getInstance("SHA-256")
+                .digest(componentInfo.toByteArray(StandardCharsets.UTF_8))
+            val hex = buildString(8) {
+                for (i in 0 until 4) {
+                    val b = digest[i].toInt() and 0xFF
+                    append(((b ushr 4) and 0xF).toString(16))
+                    append((b and 0xF).toString(16))
+                }
+            }
+            return "ic_${rawSlug}_$hex"
+        }
+
         fun encodeBitmapToPngAndRecycle(bitmap: Bitmap): ByteArray =
             try {
                 IconStyleRenderer.renderToPngBytes(bitmap)
@@ -181,8 +206,8 @@ class InstalledAppsRepository(private val context: Context) {
         }
 
         val seenComponents = HashSet<String>()
+        val usedDrawableNames = HashSet<String>()
         val result = ArrayList<InstalledAppInfo>(resolveInfos.size)
-        var counter = 0
 
         val sorted = resolveInfos.sortedBy {
             it.loadLabel(pm).toString().lowercase(Locale.ROOT)
@@ -198,10 +223,13 @@ class InstalledAppsRepository(private val context: Context) {
             if (!seenComponents.add(componentKey)) continue
 
             val label = ri.loadLabel(pm).toString().takeIf { it.isNotBlank() } ?: pkg
-            val drawableName = "ic_%04d_%s".format(
-                counter++,
-                pkg.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]"), "_").take(24),
-            )
+            val baseName = deterministicDrawableName(pkg, componentKey)
+            var drawableName = baseName
+            var suffix = 2
+            while (!usedDrawableNames.add(drawableName)) {
+                drawableName = "${baseName}_$suffix"
+                suffix++
+            }
             val resolved = loadRawUnframedDrawableWithSource(act)
             val drawable = resolved?.first ?: ri.loadIcon(pm)
             drawableCache[componentKey] = drawable
@@ -666,6 +694,63 @@ class InstalledAppsRepository(private val context: Context) {
         return writeFileAtomically(pngFile) { tmp ->
             tmp.writeBytes(pngBytes)
         }
+    }
+
+    /**
+     * Saves the rendered 512px PNG directly into the device gallery (`Pictures/IconSmith` on Android 10+
+     * via MediaStore, or the app's external Pictures directory + MediaScanner on Android 8-9).
+     */
+    fun saveSingleIconPngToGallery(
+        app: InstalledAppInfo,
+        config: IconStyleConfig,
+    ): String? {
+        val bmp = renderWithCachedExtraction(app, config, IconStyleRenderer.OUTPUT_SIZE) ?: return null
+        val pngBytes = encodeBitmapToPngAndRecycle(bmp)
+        val fileName = "IconSmith_${app.drawableName}.png"
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val resolver = context.contentResolver
+            val relativePath = "${Environment.DIRECTORY_PICTURES}/IconSmith"
+            val values = ContentValues().apply {
+                put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
+                put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+                put(MediaStore.Images.Media.RELATIVE_PATH, relativePath)
+                put(MediaStore.Images.Media.IS_PENDING, 1)
+            }
+            val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return null
+            return try {
+                val written = resolver.openOutputStream(uri)?.use { out ->
+                    out.write(pngBytes)
+                    true
+                } ?: false
+                if (!written) {
+                    resolver.delete(uri, null, null)
+                    null
+                } else {
+                    values.clear()
+                    values.put(MediaStore.Images.Media.IS_PENDING, 0)
+                    resolver.update(uri, values, null, null)
+                    "Pictures/IconSmith/$fileName"
+                }
+            } catch (_: Throwable) {
+                runCatching { resolver.delete(uri, null, null) }
+                null
+            }
+        }
+
+        val picturesRoot = context.getExternalFilesDir(Environment.DIRECTORY_PICTURES) ?: return null
+        val targetDir = File(picturesRoot, "IconSmith").apply { mkdirs() }
+        val targetFile = File(targetDir, fileName)
+        writeFileAtomically(targetFile) { tmp ->
+            tmp.writeBytes(pngBytes)
+        }
+        MediaScannerConnection.scanFile(
+            context,
+            arrayOf(targetFile.absolutePath),
+            arrayOf("image/png"),
+            null,
+        )
+        return "Pictures/IconSmith/$fileName"
     }
 
     fun exportIconsZip(

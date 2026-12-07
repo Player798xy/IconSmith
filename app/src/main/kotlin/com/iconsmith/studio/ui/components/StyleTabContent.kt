@@ -22,6 +22,9 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -29,13 +32,26 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.BookmarkAdd
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.Upload
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -55,6 +71,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.iconsmith.studio.data.InstalledAppInfo
+import com.iconsmith.studio.data.StylePreset
 import com.iconsmith.studio.engine.IconShape
 import com.iconsmith.studio.engine.IconStyleConfig
 import com.iconsmith.studio.engine.IconStyleMode
@@ -71,10 +88,12 @@ import com.iconsmith.studio.ui.theme.SurfaceLow
 import java.util.Locale
 import kotlin.math.roundToInt
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun StyleTabContent(
     sampleApps: List<InstalledAppInfo>,
     config: IconStyleConfig,
+    savedPresets: List<StylePreset> = emptyList(),
     compareOriginal: Boolean,
     isFiltered: Boolean,
     onToggleCompare: () -> Unit,
@@ -90,6 +109,7 @@ fun StyleTabContent(
     onGlyphScaleChange: (Float) -> Unit,
     onContrastChange: (Float) -> Unit,
     onDotGridChange: (Int) -> Unit,
+    onRedAccentChange: (Boolean) -> Unit,
     onBorderChange: (Boolean) -> Unit,
     onInvertGlyphChange: (Boolean) -> Unit,
     onDepthEffectChange: (Boolean) -> Unit,
@@ -98,6 +118,11 @@ fun StyleTabContent(
     onGlyphLineClassicFallbackChange: (Boolean) -> Unit,
     onApplyThemeParkPreset: () -> Unit,
     onResetStyle: () -> Unit,
+    onSavePreset: (String) -> Unit = {},
+    onApplyPreset: (StylePreset) -> Unit = {},
+    onDeletePreset: (String) -> Unit = {},
+    onExportBackup: () -> Unit = {},
+    onImportBackup: () -> Unit = {},
     peekPreview: (InstalledAppInfo, IconStyleConfig) -> Bitmap?,
     loadPreview: suspend (InstalledAppInfo, IconStyleConfig) -> Bitmap?,
     loadOriginalDrawable: (InstalledAppInfo) -> Drawable?,
@@ -107,6 +132,8 @@ fun StyleTabContent(
     scrollEnabled: Boolean = true,
 ) {
     var useLightPreviewSurface by rememberSaveable { mutableStateOf(false) }
+    var showSavePresetDialog by rememberSaveable { mutableStateOf(false) }
+    var presetNameInput by rememberSaveable { mutableStateOf("") }
 
     Column(modifier = modifier.fillMaxSize()) {
         // Open pinned 4-app preview directly over AMOLED (or clean light surface preview)
@@ -294,11 +321,206 @@ fun StyleTabContent(
                     onGlyphScaleChange = onGlyphScaleChange,
                     onContrastChange = onContrastChange,
                     onDotGridChange = onDotGridChange,
+                    onRedAccentChange = onRedAccentChange,
                     onBorderChange = onBorderChange,
                     onInvertGlyphChange = onInvertGlyphChange,
                 )
             }
+
+            AmoledSectionCard(
+                title = "Presets & Backup",
+                trailing = {
+                    val saveInteraction = remember { MutableInteractionSource() }
+                    Surface(
+                        color = SurfaceContainer,
+                        shape = RoundedCornerShape(999.dp),
+                        modifier = Modifier
+                            .height(38.dp)
+                            .bouncyPress(saveInteraction, pressedScale = 0.92f)
+                            .clip(RoundedCornerShape(999.dp))
+                            .clickable(
+                                interactionSource = saveInteraction,
+                                indication = LocalIndication.current,
+                                onClick = {
+                                    presetNameInput = "${config.mode.displayName} ${savedPresets.size + 1}"
+                                    showSavePresetDialog = true
+                                },
+                            ),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.BookmarkAdd,
+                                contentDescription = null,
+                                tint = StudioAccentRed,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Text(
+                                text = "Save preset",
+                                style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.5.sp),
+                                color = InkPrimary,
+                            )
+                        }
+                    }
+                },
+            ) {
+                if (savedPresets.isEmpty()) {
+                    Text(
+                        text = "Save your favorite themes as reusable presets, or export your style and app overrides to JSON.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = InkSecondary,
+                    )
+                } else {
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        savedPresets.forEach { preset ->
+                            Surface(
+                                color = SurfaceContainer,
+                                shape = RoundedCornerShape(999.dp),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .clickable { onApplyPreset(preset) },
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(12.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(preset.config.bgColor))
+                                            .border(1.dp, Color(preset.config.glyphColor), CircleShape),
+                                    )
+                                    Text(
+                                        text = preset.name,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = InkPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    IconButton(
+                                        onClick = { onDeletePreset(preset.id) },
+                                        modifier = Modifier.size(22.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Close,
+                                            contentDescription = "Delete ${preset.name}",
+                                            tint = InkMuted,
+                                            modifier = Modifier.size(14.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Button(
+                        onClick = onExportBackup,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(46.dp),
+                        shape = RoundedCornerShape(999.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = SurfaceContainer,
+                            contentColor = InkPrimary,
+                        ),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Upload,
+                            contentDescription = null,
+                            modifier = Modifier.size(17.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Export backup",
+                            style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
+                            maxLines = 1,
+                        )
+                    }
+                    Button(
+                        onClick = onImportBackup,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(46.dp),
+                        shape = RoundedCornerShape(999.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = SurfaceContainer,
+                            contentColor = InkPrimary,
+                        ),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Download,
+                            contentDescription = null,
+                            modifier = Modifier.size(17.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Import backup",
+                            style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
         }
+    }
+
+    if (showSavePresetDialog) {
+        AlertDialog(
+            onDismissRequest = { showSavePresetDialog = false },
+            containerColor = SurfaceContainer,
+            titleContentColor = InkPrimary,
+            textContentColor = InkSecondary,
+            shape = RoundedCornerShape(24.dp),
+            title = { Text("Save preset") },
+            text = {
+                OutlinedTextField(
+                    value = presetNameInput,
+                    onValueChange = { presetNameInput = it },
+                    singleLine = true,
+                    label = { Text("Preset name") },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onSavePreset(presetNameInput)
+                        showSavePresetDialog = false
+                    },
+                    enabled = presetNameInput.trim().isNotEmpty(),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = StudioAccentRed,
+                        contentColor = Color.White,
+                    ),
+                    shape = RoundedCornerShape(999.dp),
+                ) {
+                    Text("Save")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSavePresetDialog = false }) {
+                    Text("Cancel", color = InkSecondary)
+                }
+            },
+        )
     }
 }
 
@@ -309,6 +531,7 @@ internal fun StyleAdjustmentControls(
     onGlyphScaleChange: (Float) -> Unit,
     onContrastChange: (Float) -> Unit,
     onDotGridChange: (Int) -> Unit,
+    onRedAccentChange: (Boolean) -> Unit,
     onBorderChange: (Boolean) -> Unit,
     onInvertGlyphChange: (Boolean) -> Unit,
 ) {
@@ -359,6 +582,14 @@ internal fun StyleAdjustmentControls(
         }
 
         Spacer(modifier = Modifier.height(4.dp))
+
+        MaterialSwitchRow(
+            title = "Red accent dot",
+            subtitle = "Signature Nothing-style red corner dot",
+            checked = config.redAccent,
+            onCheckedChange = onRedAccentChange,
+            accentRed = true,
+        )
 
         MaterialSwitchRow(
             title = "Edge ring",

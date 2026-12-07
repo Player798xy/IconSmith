@@ -35,12 +35,14 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -111,7 +113,6 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.navigation3.runtime.NavKey
 import com.iconsmith.studio.distribution.AppUpdateInfo
 import com.iconsmith.studio.engine.IconStyleMode
 import com.iconsmith.studio.ui.components.AppInspectorSheet
@@ -143,7 +144,6 @@ import kotlin.math.abs
 @Composable
 fun MainScreen(
     modifier: Modifier = Modifier,
-    onItemClick: (NavKey) -> Unit = {},
     viewModel: MainScreenViewModel = viewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -152,7 +152,6 @@ fun MainScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
-    var pendingApkInstall by remember { mutableStateOf<File?>(null) }
     val gridState = rememberLazyGridState()
     val styleScrollState = rememberScrollState()
     var isBottomBarVisible by remember { mutableStateOf(true) }
@@ -188,6 +187,17 @@ fun MainScreen(
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 viewModel.refreshPackInstallStatus()
+                val pendingApk = viewModel.peekPendingInstallApk()
+                if (pendingApk != null && context.packageManager.canRequestPackageInstalls()) {
+                    viewModel.consumePendingInstallApk()
+                    viewModel.distributor.handleUnknownSourcesResult(
+                        context = context,
+                        pendingApk = pendingApk,
+                        onFeedback = { message ->
+                            coroutineScope.launch { snackbarHostState.showSnackbar(message) }
+                        },
+                    )
+                }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -197,8 +207,7 @@ fun MainScreen(
     val unknownSourcesLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult(),
     ) {
-        val apk = pendingApkInstall
-        pendingApkInstall = null
+        val apk = viewModel.consumePendingInstallApk()
         viewModel.distributor.handleUnknownSourcesResult(
             context = context,
             pendingApk = apk,
@@ -206,6 +215,44 @@ fun MainScreen(
                 coroutineScope.launch { snackbarHostState.showSnackbar(message) }
             },
         )
+    }
+
+    val backupExportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        try {
+            val payload = viewModel.buildBackupJson()
+            val ok = context.contentResolver.openOutputStream(uri)?.use { out ->
+                out.write(payload.toByteArray(Charsets.UTF_8))
+                true
+            } ?: false
+            coroutineScope.launch {
+                snackbarHostState.showSnackbar(
+                    if (ok) "Exported IconSmith backup" else "Could not write backup file",
+                )
+            }
+        } catch (t: Throwable) {
+            coroutineScope.launch {
+                snackbarHostState.showSnackbar("Backup export failed: ${t.message ?: t.javaClass.simpleName}")
+            }
+        }
+    }
+
+    val backupImportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        try {
+            val json = context.contentResolver.openInputStream(uri)?.use { input ->
+                input.readBytes().toString(Charsets.UTF_8)
+            }.orEmpty()
+            viewModel.importBackupJson(json)
+        } catch (t: Throwable) {
+            coroutineScope.launch {
+                snackbarHostState.showSnackbar("Backup import failed: ${t.message ?: t.javaClass.simpleName}")
+            }
+        }
     }
 
     LaunchedEffect(state.statusMessage) {
@@ -221,7 +268,7 @@ fun MainScreen(
             context = context,
             apkFile = apk,
             unknownSourcesLauncher = unknownSourcesLauncher,
-            onPendingInstall = { pendingApkInstall = it },
+            onPendingInstall = { viewModel.setPendingInstallApk(it) },
             onFeedback = { message ->
                 coroutineScope.launch { snackbarHostState.showSnackbar(message) }
             },
@@ -433,6 +480,7 @@ fun MainScreen(
                             StyleTabContent(
                                 sampleApps = sampleApps,
                                 config = state.config,
+                                savedPresets = state.savedPresets,
                                 compareOriginal = state.showOriginalBadge,
                                 isFiltered = state.searchQuery.isNotBlank() || state.showOverridesOnly,
                                 onToggleCompare = viewModel::toggleOriginalBadge,
@@ -451,6 +499,7 @@ fun MainScreen(
                                 onGlyphScaleChange = viewModel::setGlyphScale,
                                 onContrastChange = viewModel::setContrast,
                                 onDotGridChange = viewModel::setDotGridSize,
+                                onRedAccentChange = viewModel::setRedAccent,
                                 onBorderChange = viewModel::setSubtleBorder,
                                 onInvertGlyphChange = viewModel::setInvertGlyph,
                                 onDepthEffectChange = viewModel::setDepthEffect,
@@ -459,6 +508,13 @@ fun MainScreen(
                                 onGlyphLineClassicFallbackChange = viewModel::setGlyphLineClassicFallback,
                                 onApplyThemeParkPreset = viewModel::applyOneUiThemeParkPreset,
                                 onResetStyle = viewModel::resetGlobalConfig,
+                                onSavePreset = viewModel::saveCurrentStyleAsPreset,
+                                onApplyPreset = viewModel::applySavedPreset,
+                                onDeletePreset = viewModel::deleteSavedPreset,
+                                onExportBackup = { backupExportLauncher.launch("iconsmith-backup.json") },
+                                onImportBackup = {
+                                    backupImportLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                                },
                                 peekPreview = viewModel::peekPreview,
                                 loadPreview = viewModel::loadPreview,
                                 loadOriginalDrawable = viewModel::loadOriginalDrawable,
@@ -534,7 +590,8 @@ fun MainScreen(
             loadOriginalDrawable = viewModel::loadOriginalDrawable,
             onDismiss = { viewModel.selectApp(null) },
             onSetOverride = { cfg -> viewModel.setAppOverride(selectedApp, cfg) },
-            onExportPng = { viewModel.exportSingleIcon(selectedApp) },
+            onSavePng = { viewModel.saveSingleIconToGallery(selectedApp) },
+            onSharePng = { viewModel.shareSingleIcon(selectedApp) },
             onPinShortcut = { viewModel.pinShortcut(selectedApp) },
         )
     }
@@ -604,6 +661,24 @@ private fun UpdateAvailableDialog(
                     style = MaterialTheme.typography.bodyMedium,
                     color = InkSecondary,
                 )
+                val notes = update.releaseNotes?.trim().orEmpty()
+                if (notes.isNotEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 180.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(SurfaceLow)
+                            .padding(10.dp)
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        Text(
+                            text = notes,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = InkPrimary,
+                        )
+                    }
+                }
                 Text(
                     text = update.downloadUrl,
                     style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
@@ -1017,7 +1092,7 @@ private fun IconsTabView(
             else -> {
                 LazyVerticalGrid(
                     state = gridState,
-                    columns = GridCells.Fixed(4),
+                    columns = GridCells.Adaptive(minSize = 84.dp),
                     contentPadding = PaddingValues(
                         start = 16.dp,
                         end = 16.dp,

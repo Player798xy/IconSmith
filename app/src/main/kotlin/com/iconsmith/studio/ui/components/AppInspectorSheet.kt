@@ -25,6 +25,7 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.RestartAlt
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -87,7 +88,8 @@ fun AppInspectorSheet(
     loadOriginalDrawable: (InstalledAppInfo) -> Drawable?,
     onDismiss: () -> Unit,
     onSetOverride: (IconStyleConfig?) -> Unit,
-    onExportPng: () -> Unit,
+    onSavePng: () -> Unit,
+    onSharePng: () -> Unit,
     onPinShortcut: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -211,17 +213,23 @@ fun AppInspectorSheet(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 TonalActionButton(
                     icon = Icons.Outlined.Image,
-                    label = "Save PNG",
-                    onClick = onExportPng,
+                    label = "Save",
+                    onClick = onSavePng,
+                    modifier = Modifier.weight(1f),
+                )
+                TonalActionButton(
+                    icon = Icons.Outlined.Share,
+                    label = "Share",
+                    onClick = onSharePng,
                     modifier = Modifier.weight(1f),
                 )
                 TonalActionButton(
                     icon = Icons.Outlined.PushPin,
-                    label = "Pin icon",
+                    label = "Pin",
                     onClick = onPinShortcut,
                     modifier = Modifier.weight(1f),
                 )
@@ -393,6 +401,7 @@ fun AppInspectorSheet(
                             )
                         },
                         onDotGridChange = { onSetOverride(effectiveConfig.copy(dotGridSize = it)) },
+                        onRedAccentChange = { onSetOverride(effectiveConfig.copy(redAccent = it)) },
                         onBorderChange = { onSetOverride(effectiveConfig.copy(subtleBorder = it)) },
                         onInvertGlyphChange = { onSetOverride(effectiveConfig.copy(invertGlyph = it)) },
                     )
@@ -448,7 +457,7 @@ private fun TonalActionButton(
             .height(52.dp)
             .bouncyPress(interactionSource, enabled = enabled, pressedScale = 0.93f),
         shape = RoundedCornerShape(999.dp),
-        contentPadding = PaddingValues(horizontal = 12.dp),
+        contentPadding = PaddingValues(horizontal = 8.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = if (accent) StudioAccentRed else SurfaceContainer,
             contentColor = InkPrimary,
@@ -459,12 +468,12 @@ private fun TonalActionButton(
         Icon(
             imageVector = icon,
             contentDescription = null,
-            modifier = Modifier.size(18.dp),
+            modifier = Modifier.size(16.dp),
         )
-        Spacer(modifier = Modifier.size(6.dp))
+        Spacer(modifier = Modifier.size(4.dp))
         Text(
             text = label,
-            style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.5.sp),
+            style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.5.sp),
             maxLines = 1,
             softWrap = false,
         )

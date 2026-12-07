@@ -10,6 +10,9 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.iconsmith.studio.data.InstalledAppInfo
 import com.iconsmith.studio.data.InstalledAppsRepository
+import com.iconsmith.studio.data.PersistedStudioState
+import com.iconsmith.studio.data.StudioPreferencesRepository
+import com.iconsmith.studio.data.StylePreset
 import com.iconsmith.studio.distribution.AppUpdateChecker
 import com.iconsmith.studio.distribution.AppUpdateInfo
 import com.iconsmith.studio.distribution.PackDistributionResult
@@ -45,6 +48,7 @@ data class IconStudioUiState(
     val searchQuery: String = "",
     val config: IconStyleConfig = IconStyleConfig(),
     val perAppOverrides: Map<String, IconStyleConfig> = emptyMap(),
+    val savedPresets: List<StylePreset> = emptyList(),
     val showFineTune: Boolean = false,
     val showOriginalBadge: Boolean = false,
     val selectedApp: InstalledAppInfo? = null,
@@ -161,6 +165,7 @@ data class IconStudioUiState(
 class MainScreenViewModel(application: Application) : AndroidViewModel(application) {
 
     private val repository = InstalledAppsRepository(application)
+    private val prefs = StudioPreferencesRepository(application)
     val distributor: PackDistributor = PlatformDistributorFactory.create()
     private val updateChecker: AppUpdateChecker = PlatformUpdateCheckerFactory.create()
 
@@ -180,19 +185,33 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
     private var exportOrBuildJob: Job? = null
 
     init {
+        val persisted = prefs.loadState()
+        _uiState.update {
+            it.copy(
+                config = persisted.globalConfig,
+                perAppOverrides = persisted.perAppOverrides,
+                savedPresets = persisted.presets,
+            )
+        }
         refreshInstalledApps()
         checkForAppUpdate()
     }
 
-    fun checkForAppUpdate() {
+    fun checkForAppUpdate(force: Boolean = false) {
         viewModelScope.launch {
             try {
                 val info = withContext(Dispatchers.IO) {
+                    val nowMs = System.currentTimeMillis()
+                    val lastCheckMs = prefs.loadLastUpdateCheckMs()
+                    if (!force && !StudioPreferencesRepository.shouldCheckForUpdate(lastCheckMs, nowMs)) {
+                        return@withContext null
+                    }
                     val currentVersion = resolveInstalledVersionName() ?: return@withContext null
+                    prefs.saveLastUpdateCheckMs(nowMs)
                     updateChecker.checkForUpdate(currentVersion)
                 }
                 if (info != null) {
-                    _uiState.update { it.copy(availableUpdate = info) }
+                    _uiState.update { it.copy(availableUpdate = info, updateBannerDismissed = false) }
                 }
             } catch (t: Throwable) {
                 if (t is CancellationException) throw t
@@ -274,55 +293,80 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
         _uiState.update { it.copy(showOriginalBadge = !it.showOriginalBadge) }
     }
 
+    private inline fun mutateGlobalConfig(
+        statusMessage: String? = null,
+        crossinline transform: (IconStyleConfig) -> IconStyleConfig,
+    ) {
+        var nextCfg: IconStyleConfig? = null
+        _uiState.update { state ->
+            val updated = transform(state.config)
+            nextCfg = updated
+            if (statusMessage != null) {
+                state.copy(config = updated, statusMessage = statusMessage)
+            } else {
+                state.copy(config = updated)
+            }
+        }
+        nextCfg?.let(prefs::saveGlobalConfig)
+    }
+
+    private inline fun mutateOverridesState(crossinline transform: (IconStudioUiState) -> IconStudioUiState) {
+        var nextOverrides: Map<String, IconStyleConfig>? = null
+        _uiState.update { state ->
+            val updated = transform(state)
+            nextOverrides = updated.perAppOverrides
+            updated
+        }
+        nextOverrides?.let(prefs::savePerAppOverrides)
+    }
+
     fun setMode(mode: IconStyleMode) {
-        _uiState.update { it.copy(config = it.config.copy(mode = mode)) }
+        mutateGlobalConfig { it.copy(mode = mode) }
     }
 
     fun setBgColor(argb: Int) {
         val solidBg = IconColorMath.opaque(argb)
-        _uiState.update {
-            val nextGlyph = IconColorMath.autoContrastingGlyph(solidBg, it.config.glyphColor)
-            it.copy(config = it.config.copy(bgColor = solidBg, glyphColor = nextGlyph))
+        mutateGlobalConfig { cfg ->
+            val nextGlyph = IconColorMath.autoContrastingGlyph(solidBg, cfg.glyphColor)
+            cfg.copy(bgColor = solidBg, glyphColor = nextGlyph)
         }
     }
 
     fun setGlyphColor(argb: Int) {
         val solidGlyph = IconColorMath.opaque(argb)
-        _uiState.update { it.copy(config = it.config.copy(glyphColor = solidGlyph)) }
+        mutateGlobalConfig { it.copy(glyphColor = solidGlyph) }
     }
 
     fun swapColors() {
-        _uiState.update {
-            it.copy(
-                config = it.config.copy(
-                    bgColor = it.config.glyphColor,
-                    glyphColor = it.config.bgColor,
-                ),
+        mutateGlobalConfig { cfg ->
+            cfg.copy(
+                bgColor = cfg.glyphColor,
+                glyphColor = cfg.bgColor,
             )
         }
     }
 
     fun setShape(shape: IconShape) {
-        _uiState.update { it.copy(config = it.config.withBadgeShape(shape)) }
+        mutateGlobalConfig { it.withBadgeShape(shape) }
     }
 
     fun setSceneShape(sceneShape: SceneShape) {
-        _uiState.update { it.copy(config = it.config.copy(sceneShape = sceneShape)) }
+        mutateGlobalConfig { it.copy(sceneShape = sceneShape) }
     }
 
     fun setIconScale(scale: Float) {
         val quantized = quantizeScale(scale, IconStyleConfig.MIN_ICON_SCALE, IconStyleConfig.MAX_ICON_SCALE)
-        _uiState.update { it.copy(config = it.config.copy(iconScale = quantized)) }
+        mutateGlobalConfig { it.copy(iconScale = quantized) }
     }
 
     fun setGlyphScale(scale: Float) {
         val quantized = quantizeScale(scale, IconStyleConfig.MIN_GLYPH_SCALE, IconStyleConfig.MAX_GLYPH_SCALE)
-        _uiState.update { it.copy(config = it.config.copy(glyphScale = quantized)) }
+        mutateGlobalConfig { it.copy(glyphScale = quantized) }
     }
 
     fun setContrast(contrast: Float) {
         val quantized = quantizeContrast(contrast)
-        _uiState.update { it.copy(config = it.config.copy(contrast = quantized)) }
+        mutateGlobalConfig { it.copy(contrast = quantized) }
     }
 
     companion object {
@@ -334,39 +378,45 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     fun setDotGridSize(gridSize: Int) {
-        _uiState.update { it.copy(config = it.config.copy(dotGridSize = gridSize)) }
+        mutateGlobalConfig { it.copy(dotGridSize = gridSize) }
     }
 
     fun setRedAccent(enabled: Boolean) {
-        _uiState.update { it.copy(config = it.config.copy(redAccent = enabled)) }
+        mutateGlobalConfig { it.copy(redAccent = enabled) }
     }
 
     fun setSubtleBorder(enabled: Boolean) {
-        _uiState.update { it.copy(config = it.config.copy(subtleBorder = enabled)) }
+        mutateGlobalConfig { it.copy(subtleBorder = enabled) }
     }
 
     fun setInvertGlyph(enabled: Boolean) {
-        _uiState.update { it.copy(config = it.config.copy(invertGlyph = enabled)) }
+        mutateGlobalConfig { it.copy(invertGlyph = enabled) }
     }
 
     fun setDepthEffect(enabled: Boolean) {
-        _uiState.update { it.copy(config = it.config.copy(depthEffect = enabled)) }
+        mutateGlobalConfig { it.copy(depthEffect = enabled) }
     }
 
     fun setFallbackBw(enabled: Boolean) {
-        _uiState.update { it.copy(config = it.config.copy(fallbackBw = enabled)) }
+        mutateGlobalConfig { it.copy(fallbackBw = enabled) }
     }
 
     fun setFallbackTint(enabled: Boolean) {
-        _uiState.update { it.copy(config = it.config.copy(fallbackTint = enabled)) }
+        mutateGlobalConfig { it.copy(fallbackTint = enabled) }
     }
 
     fun setGlyphLineClassicFallback(enabled: Boolean) {
-        _uiState.update { it.copy(config = it.config.copy(glyphLineClassicFallback = enabled)) }
+        mutateGlobalConfig { it.copy(glyphLineClassicFallback = enabled) }
     }
 
     fun applyOneUiThemeParkPreset() {
-        _uiState.update { it.withOneUiThemeParkPreset() }
+        var nextCfg: IconStyleConfig? = null
+        _uiState.update { state ->
+            val nextState = state.withOneUiThemeParkPreset()
+            nextCfg = nextState.config
+            nextState
+        }
+        nextCfg?.let(prefs::saveGlobalConfig)
     }
 
     fun applyStyleConfig(config: IconStyleConfig) {
@@ -374,27 +424,121 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
             bgColor = IconColorMath.opaque(config.bgColor),
             glyphColor = IconColorMath.opaque(config.glyphColor),
         )
-        _uiState.update { it.copy(config = normalized) }
+        mutateGlobalConfig { normalized }
     }
 
     fun resetGlobalConfig() {
-        _uiState.update { it.copy(config = IconStyleConfig()) }
+        mutateGlobalConfig { IconStyleConfig() }
     }
+
+    fun saveCurrentStyleAsPreset(rawName: String) {
+        val name = rawName.trim()
+        if (name.isEmpty()) return
+        val now = System.currentTimeMillis()
+        var nextPresets: List<StylePreset>? = null
+        _uiState.update { state ->
+            val preset = StylePreset(
+                id = "preset_${now}_${state.savedPresets.size}",
+                name = name,
+                config = state.config,
+                createdAtMs = now,
+            )
+            val updated = listOf(preset) + state.savedPresets
+            nextPresets = updated
+            state.copy(
+                savedPresets = updated,
+                statusMessage = "Saved preset '$name'",
+            )
+        }
+        nextPresets?.let(prefs::savePresets)
+    }
+
+    fun applySavedPreset(preset: StylePreset) {
+        mutateGlobalConfig(statusMessage = "Applied preset '${preset.name}'") {
+            preset.config.copy(
+                bgColor = IconColorMath.opaque(preset.config.bgColor),
+                glyphColor = IconColorMath.opaque(preset.config.glyphColor),
+            )
+        }
+    }
+
+    fun deleteSavedPreset(presetId: String) {
+        var nextPresets: List<StylePreset>? = null
+        _uiState.update { state ->
+            val updated = state.savedPresets.filterNot { it.id == presetId }
+            nextPresets = updated
+            state.copy(
+                savedPresets = updated,
+                statusMessage = "Removed preset",
+            )
+        }
+        nextPresets?.let(prefs::savePresets)
+    }
+
+    fun buildBackupJson(): String {
+        val state = _uiState.value
+        return StudioPreferencesRepository.encodeBackupJson(
+            PersistedStudioState(
+                globalConfig = state.config,
+                perAppOverrides = state.perAppOverrides,
+                presets = state.savedPresets,
+            ),
+        )
+    }
+
+    fun importBackupJson(json: String): Boolean {
+        val imported = StudioPreferencesRepository.decodeBackupJson(json)
+        if (imported == null) {
+            _uiState.update { it.copy(statusMessage = "Could not read IconSmith backup file") }
+            return false
+        }
+        previewCache.evictAll()
+        _uiState.update { state ->
+            state.copy(
+                config = imported.globalConfig,
+                perAppOverrides = imported.perAppOverrides,
+                savedPresets = imported.presets,
+                statusMessage = "Restored ${imported.presets.size} presets & ${imported.perAppOverrides.size} app overrides",
+            )
+        }
+        prefs.saveGlobalConfig(imported.globalConfig)
+        prefs.savePerAppOverrides(imported.perAppOverrides)
+        prefs.savePresets(imported.presets)
+        return true
+    }
+
+    fun setPendingInstallApk(file: File?) {
+        prefs.savePendingApkPath(file?.absolutePath)
+    }
+
+    fun peekPendingInstallApk(): File? {
+        val path = prefs.loadPendingApkPath() ?: return null
+        val file = File(path)
+        return if (file.isFile) {
+            file
+        } else {
+            prefs.savePendingApkPath(null)
+            null
+        }
+    }
+
+    fun consumePendingInstallApk(): File? =
+        peekPendingInstallApk().also { prefs.savePendingApkPath(null) }
 
     fun selectApp(app: InstalledAppInfo?) {
         _uiState.update { it.copy(selectedApp = app) }
     }
 
     fun setCustomOverrideEnabled(app: InstalledAppInfo, enabled: Boolean) {
-        _uiState.update { state -> state.withCustomOverrideEnabled(app, enabled) }
+        mutateOverridesState { state -> state.withCustomOverrideEnabled(app, enabled) }
     }
 
     fun setAppOverride(app: InstalledAppInfo, overrideConfig: IconStyleConfig?) {
-        _uiState.update { state -> state.withAppOverride(app, overrideConfig) }
+        mutateOverridesState { state -> state.withAppOverride(app, overrideConfig) }
     }
 
     fun resetAllOverrides() {
-        _uiState.update { it.copy(perAppOverrides = emptyMap(), showOverridesOnly = false) }
+        mutateOverridesState { state -> state.copy(perAppOverrides = emptyMap(), showOverridesOnly = false) }
     }
 
     fun refreshPackInstallStatus() {
@@ -555,7 +699,32 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
-    fun exportSingleIcon(app: InstalledAppInfo) {
+    fun saveSingleIconToGallery(app: InstalledAppInfo) {
+        val cfg = effectiveConfigFor(app)
+        viewModelScope.launch {
+            try {
+                val savedPath = withContext(Dispatchers.Default) {
+                    repository.saveSingleIconPngToGallery(app, cfg)
+                }
+                _uiState.update {
+                    it.copy(
+                        statusMessage = if (savedPath != null) {
+                            "Saved ${app.label} to $savedPath"
+                        } else {
+                            "Could not save PNG for ${app.label}"
+                        },
+                    )
+                }
+            } catch (t: Throwable) {
+                if (t is CancellationException) throw t
+                _uiState.update {
+                    it.copy(statusMessage = "Save failed: ${t.message ?: t.javaClass.simpleName}")
+                }
+            }
+        }
+    }
+
+    fun shareSingleIcon(app: InstalledAppInfo) {
         val cfg = effectiveConfigFor(app)
         viewModelScope.launch {
             try {
@@ -570,7 +739,7 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
             } catch (t: Throwable) {
                 if (t is CancellationException) throw t
                 _uiState.update {
-                    it.copy(statusMessage = "Export failed: ${t.message ?: t.javaClass.simpleName}")
+                    it.copy(statusMessage = "Share failed: ${t.message ?: t.javaClass.simpleName}")
                 }
             }
         }

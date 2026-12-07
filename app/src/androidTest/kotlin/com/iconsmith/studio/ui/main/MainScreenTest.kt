@@ -153,7 +153,7 @@ class MainScreenTest {
         composeTestRule.waitForIdle()
 
         composeTestRule.onNodeWithText("Glyph Only").assertDoesNotExist()
-        composeTestRule.onNodeWithText("Red accent dot").assertDoesNotExist()
+        composeTestRule.onNodeWithText("Red accent dot").performScrollTo().assertIsDisplayed()
 
         composeTestRule.onNodeWithText("3D depth").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithText("3D depth").performClick()
