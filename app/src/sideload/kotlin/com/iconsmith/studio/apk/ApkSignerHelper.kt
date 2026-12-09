@@ -1,14 +1,20 @@
 package com.iconsmith.studio.apk
 
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
 import com.android.apksig.ApkSigner
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.math.BigInteger
 import java.nio.charset.StandardCharsets
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.security.KeyPair
 import java.security.KeyPairGenerator
 import java.security.KeyStore
+import java.security.MessageDigest
 import java.security.PrivateKey
 import java.security.SecureRandom
 import java.security.Signature
@@ -41,8 +47,17 @@ object ApkSignerHelper {
                     return@synchronized SigningIdentity(key, cert)
                 }
             } catch (_: Exception) {
-                // Corrupted or truncated keystore from an interrupted write; regenerate below.
-                keystoreFile.delete()
+                // Corrupted or unreadable keystore: preserve backup instead of silently erasing.
+                val corruptBackup = File(keystoreFile.parentFile, "${keystoreFile.name}.corrupt")
+                runCatching {
+                    Files.move(
+                        keystoreFile.toPath(),
+                        corruptBackup.toPath(),
+                        StandardCopyOption.REPLACE_EXISTING,
+                    )
+                }.onFailure {
+                    keystoreFile.delete()
+                }
             }
         }
 
@@ -56,13 +71,68 @@ object ApkSignerHelper {
         keystoreFile.parentFile?.mkdirs()
         val tmpKeystore = File(keystoreFile.parentFile, "${keystoreFile.name}.tmp")
         try {
-            tmpKeystore.outputStream().use { ks.store(it, KEYSTORE_PASSWORD) }
+            tmpKeystore.outputStream().use { fos ->
+                ks.store(fos, KEYSTORE_PASSWORD)
+                fos.flush()
+                runCatching { fos.fd.sync() }
+            }
             replaceFile(tmpKeystore, keystoreFile)
         } finally {
             tmpKeystore.delete()
         }
 
         SigningIdentity(keyPair.private, cert)
+    }
+
+    fun isInstalledPackSignatureCompatible(
+        context: Context,
+        packageName: String,
+        keystoreFile: File,
+    ): Boolean {
+        val installedHashes = getInstalledSigningSha256s(context, packageName) ?: return true
+        if (installedHashes.isEmpty()) return true
+        val localCertHash = certificateSha256(getOrCreateIdentity(keystoreFile).certificate)
+        return localCertHash in installedHashes
+    }
+
+    internal fun certificateSha256(cert: X509Certificate): String =
+        sha256Hex(cert.encoded)
+
+    @Suppress("DEPRECATION")
+    private fun getInstalledSigningSha256s(context: Context, packageName: String): Set<String>? =
+        try {
+            val pm = context.packageManager
+            val rawCertBytes: List<ByteArray> = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                val flags = PackageManager.GET_SIGNING_CERTIFICATES.toLong()
+                val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    pm.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(flags))
+                } else {
+                    pm.getPackageInfo(packageName, PackageManager.GET_SIGNING_CERTIFICATES)
+                }
+                val signingInfo = info.signingInfo ?: return emptySet()
+                val signers = if (signingInfo.hasMultipleSigners()) {
+                    signingInfo.apkContentsSigners
+                } else {
+                    signingInfo.signingCertificateHistory
+                }
+                signers?.map { it.toByteArray() }.orEmpty()
+            } else {
+                val info = pm.getPackageInfo(packageName, PackageManager.GET_SIGNATURES)
+                info.signatures?.map { it.toByteArray() }.orEmpty()
+            }
+            rawCertBytes.mapTo(HashSet()) { sha256Hex(it) }
+        } catch (_: PackageManager.NameNotFoundException) {
+            null
+        } catch (_: Throwable) {
+            emptySet()
+        }
+
+    private fun sha256Hex(bytes: ByteArray): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
+        return digest.joinToString("") { b ->
+            val v = b.toInt() and 0xFF
+            "${((v ushr 4) and 0xF).toString(16)}${(v and 0xF).toString(16)}"
+        }
     }
 
     fun signApk(
@@ -84,7 +154,7 @@ object ApkSignerHelper {
                 .setInputApk(unsignedApk)
                 .setOutputApk(tmpSigned)
                 .setMinSdkVersion(minSdkVersion)
-                .setV1SigningEnabled(true)
+                .setV1SigningEnabled(minSdkVersion < 24)
                 .setV2SigningEnabled(true)
                 .setV3SigningEnabled(true)
                 .build()
@@ -97,12 +167,20 @@ object ApkSignerHelper {
     }
 
     private fun replaceFile(source: File, destination: File) {
-        if (destination.exists()) {
-            destination.delete()
-        }
-        if (!source.renameTo(destination)) {
-            source.copyTo(destination, overwrite = true)
-            source.delete()
+        try {
+            Files.move(
+                source.toPath(),
+                destination.toPath(),
+                StandardCopyOption.REPLACE_EXISTING,
+            )
+        } catch (_: Throwable) {
+            if (destination.exists()) {
+                destination.delete()
+            }
+            if (!source.renameTo(destination)) {
+                source.copyTo(destination, overwrite = true)
+                source.delete()
+            }
         }
     }
 

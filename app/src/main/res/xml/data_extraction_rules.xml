@@ -1,19 +1,14 @@
-<?xml version="1.0" encoding="utf-8"?><!--
-   Sample data extraction rules file; uncomment and customize as necessary.
-   See https://developer.android.com/about/versions/12/backup-restore#xml-changes
-   for details.
--->
+<?xml version="1.0" encoding="utf-8"?>
 <data-extraction-rules>
+    <!-- Allow-list user preferences and custom glyphs for cloud backup; generated_packs/ and autopack_keystore.p12 are excluded by omission. -->
     <cloud-backup>
-        <!-- TODO: Use <include> and <exclude> to control what is backed up.
-        <include .../>
-        <exclude .../>
-        -->
+        <include domain="sharedpref" path="iconsmith_studio_prefs.xml" />
+        <include domain="file" path="custom_glyphs" />
     </cloud-backup>
-    <!--
+    <!-- Allow-list preferences, custom glyphs, and the local signing key for direct phone-to-phone migration; generated_packs/ is excluded by omission. -->
     <device-transfer>
-        <include .../>
-        <exclude .../>
+        <include domain="sharedpref" path="iconsmith_studio_prefs.xml" />
+        <include domain="file" path="custom_glyphs" />
+        <include domain="file" path="autopack_keystore.p12" />
     </device-transfer>
-    -->
 </data-extraction-rules>

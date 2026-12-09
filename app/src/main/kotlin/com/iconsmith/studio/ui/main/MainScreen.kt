@@ -271,6 +271,9 @@ fun MainScreen(
     LaunchedEffect(state.lastBuiltApk) {
         val apk = state.lastBuiltApk ?: return@LaunchedEffect
         viewModel.clearBuiltApkTrigger()
+        if (state.signatureMismatchPackage != null) {
+            return@LaunchedEffect
+        }
         viewModel.distributor.requestApkInstall(
             context = context,
             apkFile = apk,
@@ -653,6 +656,61 @@ fun MainScreen(
                 }
             },
             onDismiss = viewModel::dismissUpdatePrompt,
+        )
+    }
+
+    val mismatchPkg = state.signatureMismatchPackage
+    if (mismatchPkg != null) {
+        AlertDialog(
+            onDismissRequest = viewModel::dismissSignatureMismatchPrompt,
+            containerColor = SurfaceContainer,
+            titleContentColor = InkPrimary,
+            textContentColor = InkSecondary,
+            shape = RoundedCornerShape(24.dp),
+            title = {
+                Text(
+                    text = "Signature mismatch",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = InkPrimary,
+                )
+            },
+            text = {
+                Text(
+                    text = "The already-installed pack ($mismatchPkg) was signed with a different local key, so Android will reject an update. Uninstall the old pack first, then install the newly built APK.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = InkSecondary,
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.dismissSignatureMismatchPrompt()
+                        try {
+                            val uninstallIntent = Intent(Intent.ACTION_DELETE, "package:$mismatchPkg".toUri()).apply {
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                            context.startActivity(uninstallIntent)
+                        } catch (_: Throwable) {
+                            coroutineScope.launch {
+                                snackbarHostState.showSnackbar("Uninstall $mismatchPkg from Android Settings first")
+                            }
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = StudioAccentRed,
+                        contentColor = Color.White,
+                    ),
+                    shape = RoundedCornerShape(999.dp),
+                ) {
+                    Text("Uninstall old pack")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = viewModel::dismissSignatureMismatchPrompt) {
+                    Text("Later", color = InkSecondary)
+                }
+            },
         )
     }
 }

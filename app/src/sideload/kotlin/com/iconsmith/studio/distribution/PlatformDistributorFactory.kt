@@ -8,6 +8,7 @@ import android.provider.Settings
 import androidx.activity.result.ActivityResultLauncher
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
+import com.iconsmith.studio.apk.ApkSignerHelper
 import com.iconsmith.studio.apk.IconPackApkBuilder
 import com.iconsmith.studio.data.InstalledAppInfo
 import com.iconsmith.studio.data.InstalledAppsRepository
@@ -123,7 +124,11 @@ private object SideloadPackDistributor : PackDistributor {
             IconStyleRenderer.renderFallbackIconUpon(globalConfig),
         )
 
-        val versionCode = ((System.currentTimeMillis() / 1000L) - 1_700_000_000L).toInt().coerceAtLeast(1)
+        val timeBasedVersionCode = ((System.currentTimeMillis() / 1000L) - 1_700_000_000L).coerceAtLeast(1L)
+        val installedVersionCode = getInstalledPackVersionCode(context, packPackageName)
+        val versionCode = maxOf(timeBasedVersionCode, installedVersionCode + 1L)
+            .coerceIn(1L, Int.MAX_VALUE.toLong())
+            .toInt()
         val versionName = SimpleDateFormat("yyyy.MM.dd.HHmm", Locale.US).format(Date())
 
         val slotSuffix = packPackageName.substringAfterLast('.').ifBlank { "autopack" }
@@ -132,7 +137,7 @@ private object SideloadPackDistributor : PackDistributor {
         val outputApk = File(outputDir, "iconsmith_${slotSuffix}.apk")
         val keystoreFile = File(context.filesDir, "autopack_keystore.p12")
 
-        onProgress(DistributionProgress(0.96f, "Signing Icon Pack APK (v1/v2/v3)..."))
+        onProgress(DistributionProgress(0.96f, "Signing Icon Pack APK (v2/v3)..."))
         val builtApk = try {
             IconPackApkBuilder.buildSignedApk(
                 request = IconPackApkBuilder.BuildRequest(
@@ -155,8 +160,35 @@ private object SideloadPackDistributor : PackDistributor {
             workDir.deleteRecursively()
             repository.pruneRenderedDiskCache()
         }
-        return PackDistributionResult.ApkReady(file = builtApk, appCount = apps.size)
+        val sigCompatible = ApkSignerHelper.isInstalledPackSignatureCompatible(
+            context = context,
+            packageName = packPackageName,
+            keystoreFile = keystoreFile,
+        )
+        return PackDistributionResult.ApkReady(
+            file = builtApk,
+            appCount = apps.size,
+            requiresUninstallFirst = !sigCompatible,
+            packPackageName = packPackageName,
+        )
     }
+
+    @Suppress("DEPRECATION")
+    private fun getInstalledPackVersionCode(context: Context, packageName: String): Long =
+        try {
+            val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                context.packageManager.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(0L))
+            } else {
+                context.packageManager.getPackageInfo(packageName, 0)
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                info.longVersionCode
+            } else {
+                info.versionCode.toLong()
+            }
+        } catch (_: Throwable) {
+            0L
+        }
 
     override fun requestApkInstall(
         context: Context,

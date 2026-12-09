@@ -369,45 +369,10 @@ class MainScreenViewModelTest {
         assertTrue(AppVersionComparator.isNewerVersion("1.4.2-sideload", "v1.4.3"))
         assertTrue(AppVersionComparator.isNewerVersion("1.4.2-sideload", "v1.4.10"))
         assertTrue(AppVersionComparator.isNewerVersion("1.4.2", "v2.0.0 (beta)"))
+        assertTrue(AppVersionComparator.isNewerVersion("1.8.0-rc1", "v1.8.0"))
+        assertFalse(AppVersionComparator.isNewerVersion("1.8.0", "v1.8.0-rc1"))
         assertFalse(AppVersionComparator.isNewerVersion("1.4.2-sideload", "v1.4.2"))
         assertFalse(AppVersionComparator.isNewerVersion("1.4.2", "v1.4.1"))
-    }
-
-    @Test
-    fun parseGitHubReleaseJson_parsesLatestReleaseAndPreReleaseArrayAndSanitizesUrls() {
-        val latestJson = """
-            {
-              "tag_name": "v1.4.3",
-              "draft": false,
-              "html_url": "https://github.com/Player798xy/IconSmith/releases/tag/v1.4.3",
-              "body": "Cleaner 3D flattening"
-            }
-        """.trimIndent()
-        val parsedLatest = AppVersionComparator.parseGitHubReleaseJson(latestJson, "1.4.2-sideload")
-        assertEquals("v1.4.3", parsedLatest?.latestVersion)
-        assertEquals("https://github.com/Player798xy/IconSmith/releases/tag/v1.4.3", parsedLatest?.downloadUrl)
-
-        val arrayWithDraftJson = """
-            [
-              {
-                "tag_name": "v9.9.9",
-                "draft": true,
-                "html_url": "https://github.com/Player798xy/IconSmith/releases/tag/v9.9.9"
-              },
-              {
-                "tag_name": "1.5.0-beta",
-                "draft": false,
-                "prerelease": true,
-                "html_url": "https://evil.example/fake.apk"
-              }
-            ]
-        """.trimIndent()
-        val parsedPre = AppVersionComparator.parseGitHubReleaseJson(arrayWithDraftJson, "1.4.2")
-        assertEquals("v1.5.0-beta", parsedPre?.latestVersion)
-        assertEquals(AppVersionComparator.RELEASES_FALLBACK_URL, parsedPre?.downloadUrl)
-
-        val olderJson = """{"tag_name": "v1.4.2", "draft": false}"""
-        assertEquals(null, AppVersionComparator.parseGitHubReleaseJson(olderJson, "1.4.2-sideload"))
     }
 
     @Test

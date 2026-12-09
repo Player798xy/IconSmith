@@ -566,13 +566,13 @@ fun StyleTabContent(
             titleContentColor = InkPrimary,
             textContentColor = InkSecondary,
             shape = RoundedCornerShape(24.dp),
-            title = { Text("Save preset") },
+            title = { Text(stringResource(R.string.save_preset_title)) },
             text = {
                 OutlinedTextField(
                     value = presetNameInput,
                     onValueChange = { presetNameInput = it },
                     singleLine = true,
-                    label = { Text("Preset name") },
+                    label = { Text(stringResource(R.string.preset_name_label)) },
                     modifier = Modifier.fillMaxWidth(),
                 )
             },
@@ -589,12 +589,12 @@ fun StyleTabContent(
                     ),
                     shape = RoundedCornerShape(999.dp),
                 ) {
-                    Text("Save")
+                    Text(stringResource(R.string.action_save))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showSavePresetDialog = false }) {
-                    Text("Cancel", color = InkSecondary)
+                    Text(stringResource(R.string.action_cancel), color = InkSecondary)
                 }
             },
         )

@@ -10,7 +10,12 @@ import com.iconsmith.studio.engine.IconStyleConfig
 import java.io.File
 
 sealed interface PackDistributionResult {
-    data class ApkReady(val file: File, val appCount: Int) : PackDistributionResult
+    data class ApkReady(
+        val file: File,
+        val appCount: Int,
+        val requiresUninstallFirst: Boolean = false,
+        val packPackageName: String = PackSlot.PRIMARY.packageName,
+    ) : PackDistributionResult
     data class ZipReady(val file: File, val appCount: Int) : PackDistributionResult
 }
 

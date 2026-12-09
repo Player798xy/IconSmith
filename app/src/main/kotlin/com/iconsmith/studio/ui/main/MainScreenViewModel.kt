@@ -75,6 +75,7 @@ data class IconStudioUiState(
     val slotLabels: Map<Int, String> = emptyMap(),
     val lastBuiltComponentsBySlot: Map<Int, Set<String>> = emptyMap(),
     val newAppsBannerDismissed: Boolean = false,
+    val signatureMismatchPackage: String? = null,
 ) {
     val activePackLabel: String
         get() = activePackSlot.resolvedLabel(slotLabels)
@@ -735,6 +736,10 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
         _uiState.update { it.copy(lastBuiltApk = null) }
     }
 
+    fun dismissSignatureMismatchPrompt() {
+        _uiState.update { it.copy(signatureMismatchPackage = null) }
+    }
+
     fun clearExportedZipTrigger() {
         _uiState.update { it.copy(lastExportedZip = null) }
     }
@@ -833,6 +838,11 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
                             buildProgressFraction = 1f,
                             buildStatusText = null,
                             lastBuiltApk = result.file,
+                            signatureMismatchPackage = if (result.requiresUninstallFirst) {
+                                result.packPackageName
+                            } else {
+                                null
+                            },
                             lastBuiltComponentsBySlot = nextBuiltMap,
                             newAppsBannerDismissed = false,
                             statusMessage = "Built ${result.appCount} icons into ${state.activePackLabel} APK",

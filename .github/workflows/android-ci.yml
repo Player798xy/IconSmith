@@ -21,7 +21,17 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Run unit tests, lint, and sideload debug build
+      - name: Run unit tests, lint, and debug + R8 release builds
         run: |
           chmod +x gradlew
-          ./gradlew testPlayDebugUnitTest testSideloadDebugUnitTest lintPlayDebug lintSideloadDebug assembleSideloadDebug --no-daemon --stacktrace
+          ./gradlew testPlayDebugUnitTest testSideloadDebugUnitTest lintPlayDebug lintSideloadDebug assembleSideloadDebug assembleSideloadRelease assemblePlayRelease --no-daemon --stacktrace
+
+      - name: Upload test and lint reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-reports
+          path: |
+            app/build/reports/tests/
+            app/build/reports/lint-results-*.html
+          if-no-files-found: ignore

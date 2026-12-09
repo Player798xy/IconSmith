@@ -12,7 +12,7 @@ val keystoreProperties = Properties().apply {
   }
 }
 
-val appVersionName = "1.7.0"
+val appVersionName = "1.8.0"
 
 android {
   namespace = "com.iconsmith.studio"
@@ -21,7 +21,7 @@ android {
     applicationId = "com.iconsmith.studio"
     minSdk = 26
     targetSdk = 36
-    versionCode = 25
+    versionCode = 26
     versionName = appVersionName
   }
 
@@ -29,14 +29,21 @@ android {
 
   signingConfigs {
     create("release") {
-      val storeFilePath = keystoreProperties.getProperty("storeFile")?.trim().orEmpty()
-      if (storeFilePath.isNotEmpty()) {
+      val storeFilePath = (System.getenv("ICONSMITH_STORE_FILE")
+        ?: keystoreProperties.getProperty("storeFile"))?.trim().orEmpty()
+      val storePass = System.getenv("ICONSMITH_STORE_PASSWORD")
+        ?: keystoreProperties.getProperty("storePassword")
+      val aliasName = System.getenv("ICONSMITH_KEY_ALIAS")
+        ?: keystoreProperties.getProperty("keyAlias")
+      val keyPass = System.getenv("ICONSMITH_KEY_PASSWORD")
+        ?: keystoreProperties.getProperty("keyPassword")
+      if (storeFilePath.isNotEmpty() && !storePass.isNullOrEmpty() && !aliasName.isNullOrEmpty() && !keyPass.isNullOrEmpty()) {
         val resolvedFromRoot = rootProject.file(storeFilePath)
         storeFile = if (resolvedFromRoot.isFile) resolvedFromRoot else file(storeFilePath)
-        storePassword = keystoreProperties.getProperty("storePassword")
-        keyAlias = keystoreProperties.getProperty("keyAlias")
-        keyPassword = keystoreProperties.getProperty("keyPassword")
-        enableV1Signing = true
+        storePassword = storePass
+        keyAlias = aliasName
+        keyPassword = keyPass
+        enableV1Signing = false
         enableV2Signing = true
         enableV3Signing = true
       }
@@ -58,8 +65,16 @@ android {
   buildTypes {
     release {
       val releaseSigning = signingConfigs.getByName("release")
-      if (releaseSigning.storeFile?.isFile == true) {
+      val hasSigning = releaseSigning.storeFile?.isFile == true
+      val requireSigning = providers.gradleProperty("requireReleaseSigning")
+        .map { it.equals("true", ignoreCase = true) }
+        .getOrElse(false)
+      if (hasSigning) {
         signingConfig = releaseSigning
+      } else if (requireSigning) {
+        throw GradleException("Release signing keystore is required (-PrequireReleaseSigning=true) but missing.")
+      } else {
+        logger.warn("IconSmith: release signing keystore not found; release APK will be unsigned.")
       }
       isMinifyEnabled = true
       isShrinkResources = true

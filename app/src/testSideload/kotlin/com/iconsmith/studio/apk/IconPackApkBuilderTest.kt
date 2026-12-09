@@ -63,7 +63,7 @@ class IconPackApkBuilderTest {
 
         assertTrue("Signed APK should exist", outApk.exists())
 
-        // Verify v1/v2/v3 signatures using Google's official ApkVerifier
+        // Verify v2/v3 signatures using Google's official ApkVerifier (v1 disabled for minSdk >= 24)
         val verifierResult = ApkVerifier.Builder(outApk).build().verify()
         assertTrue(
             "APK signature verification failed: ${verifierResult.allErrors}",
@@ -71,13 +71,7 @@ class IconPackApkBuilderTest {
         )
         assertTrue(verifierResult.isVerifiedUsingV2Scheme)
         assertTrue(verifierResult.isVerifiedUsingV3Scheme)
-
-        val v1VerifierResult = ApkVerifier.Builder(outApk)
-            .setMinCheckedPlatformVersion(21)
-            .setMaxCheckedPlatformVersion(23)
-            .build()
-            .verify()
-        assertTrue(v1VerifierResult.isVerifiedUsingV1Scheme)
+        assertEquals(false, verifierResult.isVerifiedUsingV1Scheme)
 
         // Verify ZIP entries and uncompressed resources.arsc
         ZipFile(outApk).use { zip ->
@@ -172,6 +166,8 @@ class IconPackApkBuilderTest {
             keystoreFile = keystoreFile,
         )
 
+        val corruptBackup = File(keystoreFile.parentFile, "${keystoreFile.name}.corrupt")
+        assertTrue("Corrupt keystore should be preserved as .corrupt backup", corruptBackup.exists())
         val verifierResult = ApkVerifier.Builder(outApk).build().verify()
         assertTrue("Recovered keystore APK failed verification", verifierResult.isVerified)
     }
