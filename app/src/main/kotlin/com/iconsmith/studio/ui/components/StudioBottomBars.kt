@@ -1,8 +1,20 @@
 package com.iconsmith.studio.ui.components
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
@@ -38,6 +50,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
@@ -108,10 +121,15 @@ fun FloatingBottomActionBar(
                 .padding(horizontal = 16.dp)
                 .padding(top = 10.dp, bottom = 12.dp),
         ) {
-            if (isBuilding) {
+            AnimatedVisibility(
+                visible = isBuilding,
+                enter = expandVertically(StudioMotion.SpatialSizeSpring) + fadeIn(tween(180)),
+                exit = shrinkVertically(StudioMotion.SpatialSizeSpring) + fadeOut(tween(130)),
+            ) {
                 Surface(
                     color = SurfaceContainer,
                     shape = RoundedCornerShape(18.dp),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.06f)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(bottom = 10.dp),
@@ -159,6 +177,7 @@ fun FloatingBottomActionBar(
                 Surface(
                     color = SurfaceContainer,
                     shape = RoundedCornerShape(999.dp),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)),
                 ) {
                     val tabBounds = remember { mutableStateMapOf<StudioTab, Pair<Float, Float>>() }
                     val iconsBounds = tabBounds[StudioTab.ICONS]
@@ -271,16 +290,29 @@ fun FloatingBottomActionBar(
                         disabledContentColor = InkMuted,
                     ),
                 ) {
-                    Text(
-                        text = compactCtaLabel,
-                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 15.sp),
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    AnimatedContent(
+                        targetState = compactCtaLabel,
+                        transitionSpec = {
+                            (fadeIn(tween(150)) + slideInVertically { it / 3 }) togetherWith
+                                (fadeOut(tween(110)) + slideOutVertically { -it / 3 })
+                        },
+                        label = "cta_label_transition",
+                    ) { labelText ->
+                        Text(
+                            text = labelText,
+                            style = MaterialTheme.typography.labelLarge.copy(fontSize = 15.sp),
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
 
-                if (showApplyButton) {
+                AnimatedVisibility(
+                    visible = showApplyButton,
+                    enter = scaleIn(StudioMotion.ExpressiveSpring) + fadeIn(tween(160)),
+                    exit = scaleOut(tween(120)) + fadeOut(tween(120)),
+                ) {
                     val applyCd = stringResource(R.string.apply_pack_cd)
                     FilledTonalIconButton(
                         onClick = onGuideClick,

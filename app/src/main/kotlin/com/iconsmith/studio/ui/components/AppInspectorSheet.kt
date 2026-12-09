@@ -2,6 +2,21 @@ package com.iconsmith.studio.ui.components
 
 import android.graphics.Bitmap
 import android.graphics.drawable.Drawable
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -19,8 +34,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.BottomSheetDefaults
@@ -44,15 +59,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.iconsmith.studio.R
 import com.iconsmith.studio.data.InstalledAppInfo
-import com.iconsmith.studio.engine.IconShape
+import com.iconsmith.studio.engine.BuiltinGlyph
+import com.iconsmith.studio.engine.GlyphCategory
 import com.iconsmith.studio.engine.IconColorMath
+import com.iconsmith.studio.engine.IconShape
 import com.iconsmith.studio.engine.IconStyleConfig
 import com.iconsmith.studio.engine.IconStyleMode
 import com.iconsmith.studio.engine.SceneShape
@@ -96,7 +117,26 @@ fun AppInspectorSheet(
     val isOverridden = overrideConfig != null
     var useLightStageOverride by rememberSaveable { mutableStateOf<Boolean?>(null) }
     val isPaper = useLightStageOverride ?: IconColorMath.isLightColor(effectiveConfig.bgColor)
-    val stageInk = if (isPaper) PaperPreviewInk else InkSecondary
+    val stageBg by animateColorAsState(
+        targetValue = if (isPaper) PaperPreviewSurface else AmoledBlack,
+        animationSpec = StudioMotion.ColorSpec,
+        label = "inspector_stage_bg",
+    )
+    val stageInk by animateColorAsState(
+        targetValue = if (isPaper) PaperPreviewInk else InkSecondary,
+        animationSpec = StudioMotion.ColorSpec,
+        label = "inspector_stage_ink",
+    )
+    val scopeBadgeBg by animateColorAsState(
+        targetValue = if (isOverridden) StudioAccentRedTint else SurfaceContainer,
+        animationSpec = StudioMotion.ColorSpec,
+        label = "inspector_scope_bg",
+    )
+    val scopeBadgeFg by animateColorAsState(
+        targetValue = if (isOverridden) StudioAccentRed else InkSecondary,
+        animationSpec = StudioMotion.ColorSpec,
+        label = "inspector_scope_fg",
+    )
 
     val styledBitmap = rememberRenderedIconBitmap(
         app = app,
@@ -155,20 +195,33 @@ fun AppInspectorSheet(
                     )
                 }
                 Surface(
-                    color = if (isOverridden) StudioAccentRedTint else SurfaceContainer,
+                    color = scopeBadgeBg,
                     shape = RoundedCornerShape(999.dp),
+                    border = BorderStroke(
+                        1.dp,
+                        if (isOverridden) StudioAccentRed.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.06f),
+                    ),
                 ) {
-                    Text(
-                        text = if (isOverridden) "Custom" else "Global",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (isOverridden) StudioAccentRed else InkSecondary,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
-                    )
+                    AnimatedContent(
+                        targetState = isOverridden,
+                        transitionSpec = {
+                            (fadeIn(tween(150)) + scaleIn(initialScale = 0.92f, animationSpec = StudioMotion.ExpressiveSpring)) togetherWith
+                                fadeOut(tween(110))
+                        },
+                        label = "scope_badge_text",
+                    ) { custom ->
+                        Text(
+                            text = if (custom) "Custom" else "Global",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = scopeBadgeFg,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                        )
+                    }
                 }
             }
 
             Surface(
-                color = if (isPaper) PaperPreviewSurface else AmoledBlack,
+                color = stageBg,
                 shape = RoundedCornerShape(24.dp),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -258,6 +311,7 @@ fun AppInspectorSheet(
             Surface(
                 color = SurfaceContainer.copy(alpha = 0.55f),
                 shape = RoundedCornerShape(22.dp),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.06f)),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
@@ -293,38 +347,14 @@ fun AppInspectorSheet(
                         },
                     )
 
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            text = stringResource(R.string.source_glyph_title),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = InkSecondary,
-                        )
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            GlyphOptionChip(
-                                label = stringResource(R.string.source_glyph_original),
-                                selected = effectiveConfig.customGlyphId == null,
-                                onClick = { onSetOverride(effectiveConfig.copy(customGlyphId = null)) },
-                            )
-                            GlyphOptionChip(
-                                label = stringResource(R.string.source_glyph_pick_image),
-                                selected = effectiveConfig.customGlyphId?.startsWith(StudioGlyphLibrary.PREFIX_FILE) == true,
-                                onClick = onPickCustomGlyph,
-                            )
-                            StudioGlyphLibrary.ALL.forEach { glyph ->
-                                val glyphKey = "${StudioGlyphLibrary.PREFIX_BUILTIN}${glyph.id}"
-                                GlyphOptionChip(
-                                    label = glyph.label,
-                                    selected = effectiveConfig.customGlyphId == glyphKey,
-                                    onClick = { onSetOverride(effectiveConfig.copy(customGlyphId = glyphKey)) },
-                                )
-                            }
-                        }
-                    }
+                    SourceGlyphPickerSection(
+                        customGlyphId = effectiveConfig.customGlyphId,
+                        onSelectOriginal = { onSetOverride(effectiveConfig.copy(customGlyphId = null)) },
+                        onSelectBuiltin = { glyphKey ->
+                            onSetOverride(effectiveConfig.copy(customGlyphId = glyphKey))
+                        },
+                        onPickCustomGlyph = onPickCustomGlyph,
+                    )
 
                     MaterialSwitchRow(
                         title = "3D depth",
@@ -334,8 +364,10 @@ fun AppInspectorSheet(
                         accentRed = true,
                     )
 
-                    androidx.compose.animation.AnimatedVisibility(
+                    AnimatedVisibility(
                         visible = effectiveConfig.mode == IconStyleMode.GLYPH_OUTLINE,
+                        enter = expandVertically(StudioMotion.SpatialSizeSpring) + fadeIn(tween(180)),
+                        exit = shrinkVertically(StudioMotion.SpatialSizeSpring) + fadeOut(tween(130)),
                     ) {
                         Column {
                             Spacer(modifier = Modifier.height(10.dp))
@@ -351,9 +383,11 @@ fun AppInspectorSheet(
                         }
                     }
 
-                    androidx.compose.animation.AnimatedVisibility(
+                    AnimatedVisibility(
                         visible = effectiveConfig.mode == IconStyleMode.MONOCHROME ||
                             (effectiveConfig.mode == IconStyleMode.GLYPH_OUTLINE && effectiveConfig.glyphLineClassicFallback),
+                        enter = expandVertically(StudioMotion.SpatialSizeSpring) + fadeIn(tween(180)),
+                        exit = shrinkVertically(StudioMotion.SpatialSizeSpring) + fadeOut(tween(130)),
                     ) {
                         Column {
                             Spacer(modifier = Modifier.height(10.dp))
@@ -489,6 +523,7 @@ private fun TonalActionButton(
             .height(52.dp)
             .bouncyPress(interactionSource, enabled = enabled, pressedScale = 0.93f),
         shape = RoundedCornerShape(999.dp),
+        border = if (accent) null else BorderStroke(1.dp, Color.White.copy(alpha = 0.06f)),
         contentPadding = PaddingValues(horizontal = 8.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = if (accent) StudioAccentRed else SurfaceContainer,
@@ -513,33 +548,302 @@ private fun TonalActionButton(
 }
 
 @Composable
-private fun GlyphOptionChip(
+private fun SourceGlyphPickerSection(
+    customGlyphId: String?,
+    onSelectOriginal: () -> Unit,
+    onSelectBuiltin: (String) -> Unit,
+    onPickCustomGlyph: () -> Unit,
+) {
+    val haptic = LocalHapticFeedback.current
+    val initialCategory = remember(customGlyphId) {
+        if (customGlyphId?.startsWith(StudioGlyphLibrary.PREFIX_BUILTIN) == true) {
+            StudioGlyphLibrary.findBuiltin(customGlyphId)?.category ?: GlyphCategory.ALL
+        } else {
+            GlyphCategory.ALL
+        }
+    }
+    var selectedCategory by rememberSaveable { mutableStateOf(initialCategory) }
+
+    val activeLabel = when {
+        customGlyphId == null -> stringResource(R.string.source_glyph_original)
+        customGlyphId.startsWith(StudioGlyphLibrary.PREFIX_FILE) -> stringResource(R.string.source_glyph_custom_image)
+        else -> StudioGlyphLibrary.findBuiltin(customGlyphId)?.label ?: stringResource(R.string.source_glyph_original)
+    }
+    val hasCustom = customGlyphId != null
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.source_glyph_title),
+                style = MaterialTheme.typography.labelMedium,
+                color = InkSecondary,
+            )
+            val badgeBg by animateColorAsState(
+                targetValue = if (hasCustom) StudioAccentRedTint else SurfaceHigh,
+                animationSpec = StudioMotion.ColorSpec,
+                label = "glyph_active_badge_bg",
+            )
+            val badgeFg by animateColorAsState(
+                targetValue = if (hasCustom) StudioAccentRed else InkSecondary,
+                animationSpec = StudioMotion.ColorSpec,
+                label = "glyph_active_badge_fg",
+            )
+            Surface(
+                color = badgeBg,
+                shape = RoundedCornerShape(999.dp),
+            ) {
+                Text(
+                    text = activeLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = badgeFg,
+                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
+                    maxLines = 1,
+                )
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            GlyphActionPill(
+                label = stringResource(R.string.source_glyph_original),
+                icon = StudioIcons.Apps,
+                selected = customGlyphId == null,
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onSelectOriginal()
+                },
+                modifier = Modifier.weight(1f),
+            )
+            GlyphActionPill(
+                label = stringResource(R.string.source_glyph_pick_image),
+                icon = StudioIcons.Image,
+                selected = customGlyphId?.startsWith(StudioGlyphLibrary.PREFIX_FILE) == true,
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onPickCustomGlyph()
+                },
+                modifier = Modifier.weight(1f),
+            )
+        }
+
+        val catScrollState = rememberScrollState()
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .softHorizontalEdgeFade(scrollState = catScrollState, fadeWidth = 10.dp)
+                .horizontalScroll(catScrollState),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            GlyphCategory.entries.forEach { category ->
+                val isCatSelected = category == selectedCategory
+                val interaction = remember(category) { MutableInteractionSource() }
+                val bg by animateColorAsState(
+                    targetValue = if (isCatSelected) InkPrimary else SurfaceHigh,
+                    animationSpec = StudioMotion.ColorSpec,
+                    label = "glyph_cat_bg",
+                )
+                val fg by animateColorAsState(
+                    targetValue = if (isCatSelected) AmoledBlack else InkSecondary,
+                    animationSpec = StudioMotion.ColorSpec,
+                    label = "glyph_cat_fg",
+                )
+                Box(
+                    modifier = Modifier
+                        .height(30.dp)
+                        .bouncyPress(interaction, pressedScale = 0.92f)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(bg)
+                        .clickable(
+                            interactionSource = interaction,
+                            indication = LocalIndication.current,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                selectedCategory = category
+                            },
+                        )
+                        .padding(horizontal = 12.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = category.label,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = if (isCatSelected) FontWeight.SemiBold else FontWeight.Medium,
+                        color = fg,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+
+        AnimatedContent(
+            targetState = selectedCategory,
+            transitionSpec = {
+                fadeIn(tween(170, easing = FastOutSlowInEasing)) togetherWith fadeOut(tween(110))
+            },
+            label = "glyph_category_grid",
+        ) { category ->
+            val glyphs = remember(category) { StudioGlyphLibrary.byCategory(category) }
+            val columns = remember(glyphs) { glyphs.chunked(2) }
+            val gridScrollState = rememberScrollState()
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .softHorizontalEdgeFade(scrollState = gridScrollState, fadeWidth = 12.dp)
+                    .horizontalScroll(gridScrollState),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                columns.forEach { pair ->
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        pair.forEach { glyph ->
+                            val glyphKey = "${StudioGlyphLibrary.PREFIX_BUILTIN}${glyph.id}"
+                            BuiltinGlyphTile(
+                                glyph = glyph,
+                                selected = customGlyphId == glyphKey,
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onSelectBuiltin(glyphKey)
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GlyphActionPill(
     label: String,
+    icon: ImageVector,
     selected: Boolean,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
+    val interaction = remember { MutableInteractionSource() }
+    val bg by animateColorAsState(
+        targetValue = if (selected) StudioAccentRedTint else SurfaceHigh,
+        animationSpec = StudioMotion.ColorSpec,
+        label = "glyph_action_bg",
+    )
+    val border by animateColorAsState(
+        targetValue = if (selected) StudioAccentRed else Color.White.copy(alpha = 0.07f),
+        animationSpec = StudioMotion.ColorSpec,
+        label = "glyph_action_border",
+    )
     Surface(
-        color = if (selected) StudioAccentRed.copy(alpha = 0.22f) else SurfaceHigh,
-        shape = RoundedCornerShape(999.dp),
-        modifier = Modifier
-            .height(34.dp)
-            .border(
-                width = 1.dp,
-                color = if (selected) StudioAccentRed else Color.Transparent,
-                shape = RoundedCornerShape(999.dp),
-            )
-            .clip(RoundedCornerShape(999.dp))
-            .clickable(onClick = onClick),
+        color = bg,
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(if (selected) 1.25.dp else 1.dp, border),
+        modifier = modifier
+            .height(40.dp)
+            .bouncyPress(interaction, pressedScale = 0.94f)
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                onClick = onClick,
+            ),
     ) {
-        Box(
+        Row(
             modifier = Modifier.padding(horizontal = 12.dp),
-            contentAlignment = Alignment.Center,
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
         ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (selected) StudioAccentRed else InkSecondary,
+                modifier = Modifier.size(16.dp),
+            )
+            Spacer(modifier = Modifier.width(6.dp))
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
                 color = if (selected) InkPrimary else InkSecondary,
                 maxLines = 1,
+                softWrap = false,
+            )
+        }
+    }
+}
+
+@Composable
+private fun BuiltinGlyphTile(
+    glyph: BuiltinGlyph,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val interaction = remember(glyph.id) { MutableInteractionSource() }
+    val vector = remember(glyph.id) { StudioGlyphLibrary.toImageVector(glyph) }
+    val bg by animateColorAsState(
+        targetValue = if (selected) StudioAccentRed.copy(alpha = 0.20f) else SurfaceHigh,
+        animationSpec = StudioMotion.ColorSpec,
+        label = "glyph_tile_bg",
+    )
+    val border by animateColorAsState(
+        targetValue = if (selected) StudioAccentRed else Color.White.copy(alpha = 0.05f),
+        animationSpec = StudioMotion.ColorSpec,
+        label = "glyph_tile_border",
+    )
+    val iconTint by animateColorAsState(
+        targetValue = if (selected) InkPrimary else InkSecondary,
+        animationSpec = StudioMotion.ColorSpec,
+        label = "glyph_tile_tint",
+    )
+    val tileScale by animateFloatAsState(
+        targetValue = if (selected) 1.04f else 1f,
+        animationSpec = StudioMotion.ExpressiveSpring,
+        label = "glyph_tile_scale",
+    )
+
+    Surface(
+        color = bg,
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(if (selected) 1.5.dp else 1.dp, border),
+        modifier = Modifier
+            .width(66.dp)
+            .height(62.dp)
+            .graphicsLayer {
+                scaleX = tileScale
+                scaleY = tileScale
+            }
+            .bouncyPress(interaction, pressedScale = 0.90f)
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                onClick = onClick,
+            ),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 4.dp, vertical = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Icon(
+                imageVector = vector,
+                contentDescription = glyph.label,
+                tint = iconTint,
+                modifier = Modifier.size(22.dp),
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = glyph.label,
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
+                color = if (selected) InkPrimary else InkSecondary,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }

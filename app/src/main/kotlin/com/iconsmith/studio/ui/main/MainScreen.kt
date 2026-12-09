@@ -5,22 +5,33 @@ import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -50,6 +61,7 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.AlertDialog
@@ -86,6 +98,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -117,11 +130,13 @@ import com.iconsmith.studio.ui.components.ApplyGuideSheet
 import com.iconsmith.studio.ui.components.DiagnosticSelectionBottomBar
 import com.iconsmith.studio.ui.components.FloatingAppIconTile
 import com.iconsmith.studio.ui.components.FloatingBottomActionBar
+import com.iconsmith.studio.ui.components.ICONSMITH_GITHUB_URL
 import com.iconsmith.studio.ui.components.LocalDragLockSetter
 import com.iconsmith.studio.ui.components.StudioIcons
 import com.iconsmith.studio.ui.components.StudioMotion
 import com.iconsmith.studio.ui.components.StyleTabContent
 import com.iconsmith.studio.ui.components.bouncyPress
+import com.iconsmith.studio.ui.components.openExternalUrl
 import com.iconsmith.studio.ui.components.softHorizontalEdgeFade
 import com.iconsmith.studio.ui.components.softVerticalEdgeFade
 import com.iconsmith.studio.ui.theme.AmoledBlack
@@ -403,6 +418,7 @@ fun MainScreen(
                     canExportZip = !state.isBuilding && state.apps.isNotEmpty(),
                     onRefresh = viewModel::refreshInstalledApps,
                     onExportZip = viewModel::exportIconsZip,
+                    onOpenGitHub = { openExternalUrl(context, ICONSMITH_GITHUB_URL) },
                     onShowGuide = { viewModel.setShowApplyGuide(true) },
                 )
             }
@@ -555,49 +571,59 @@ fun MainScreen(
 
                 androidx.compose.animation.AnimatedVisibility(
                     visible = isBottomBarVisible || state.isBuilding || state.isDiagnosticSelectionMode,
-                    enter = slideInVertically(spring(dampingRatio = 0.88f, stiffness = 460f)) { it } + fadeIn(tween(140)),
+                    enter = slideInVertically(spring(dampingRatio = 0.84f, stiffness = 460f)) { it } + fadeIn(tween(150)),
                     exit = slideOutVertically(spring(dampingRatio = 0.92f, stiffness = 420f)) { it } + fadeOut(tween(120)),
                     modifier = Modifier.align(Alignment.BottomCenter),
                 ) {
-                    if (state.isDiagnosticSelectionMode && !state.isBuilding) {
-                        DiagnosticSelectionBottomBar(
-                            selectedCount = state.selectedDiagnosticComponents.size,
-                            isBuilding = state.isBuilding,
-                            showDiagnosticExport = state.isDiagnosticUnlocked,
-                            onCancel = viewModel::exitDiagnosticAppSelection,
-                            onClearSelection = viewModel::clearDiagnosticAppSelection,
-                            onApplyStyleSelected = viewModel::applyGlobalStyleToSelectedApps,
-                            onResetSelected = viewModel::resetSelectedAppsOverrides,
-                            onExportSelected = viewModel::exportSelectedDiagnosticIconPack,
-                        )
-                    } else {
-                        FloatingBottomActionBar(
-                            activeTab = state.activeTab,
-                            onSelectTab = { tab ->
-                                focusManager.clearFocus()
-                                when {
-                                    tab == StudioTab.ICONS && state.activeTab == StudioTab.ICONS ->
-                                        coroutineScope.launch { gridState.animateScrollToItem(0) }
-                                    tab == StudioTab.STYLE && state.activeTab == StudioTab.STYLE ->
-                                        coroutineScope.launch { styleScrollState.animateScrollTo(0) }
-                                    else -> viewModel.setActiveTab(tab)
-                                }
-                            },
-                            pageProgress = pageProgress,
-                            appCount = state.apps.size,
-                            isPackInstalled = state.isPackInstalled,
-                            supportsDirectApkInstall = viewModel.distributor.supportsDirectApkInstall,
-                            fullActionDescription = viewModel.distributor.primaryButtonLabel(
+                    val isSelectionBarActive = state.isDiagnosticSelectionMode && !state.isBuilding
+                    AnimatedContent(
+                        targetState = isSelectionBarActive,
+                        transitionSpec = {
+                            (fadeIn(tween(170)) + slideInVertically(spring(dampingRatio = 0.84f, stiffness = 460f)) { it / 3 }) togetherWith
+                                (fadeOut(tween(110)) + slideOutVertically { it / 4 })
+                        },
+                        label = "bottom_bar_morph",
+                    ) { showSelectionBar ->
+                        if (showSelectionBar) {
+                            DiagnosticSelectionBottomBar(
+                                selectedCount = state.selectedDiagnosticComponents.size,
+                                isBuilding = state.isBuilding,
+                                showDiagnosticExport = state.isDiagnosticUnlocked,
+                                onCancel = viewModel::exitDiagnosticAppSelection,
+                                onClearSelection = viewModel::clearDiagnosticAppSelection,
+                                onApplyStyleSelected = viewModel::applyGlobalStyleToSelectedApps,
+                                onResetSelected = viewModel::resetSelectedAppsOverrides,
+                                onExportSelected = viewModel::exportSelectedDiagnosticIconPack,
+                            )
+                        } else {
+                            FloatingBottomActionBar(
+                                activeTab = state.activeTab,
+                                onSelectTab = { tab ->
+                                    focusManager.clearFocus()
+                                    when {
+                                        tab == StudioTab.ICONS && state.activeTab == StudioTab.ICONS ->
+                                            coroutineScope.launch { gridState.animateScrollToItem(0) }
+                                        tab == StudioTab.STYLE && state.activeTab == StudioTab.STYLE ->
+                                            coroutineScope.launch { styleScrollState.animateScrollTo(0) }
+                                        else -> viewModel.setActiveTab(tab)
+                                    }
+                                },
+                                pageProgress = pageProgress,
                                 appCount = state.apps.size,
                                 isPackInstalled = state.isPackInstalled,
-                            ),
-                            isBuilding = state.isBuilding,
-                            buildStatusText = state.buildStatusText ?: viewModel.distributor.buildTitleFallback(),
-                            buildProgress = state.buildProgressFraction,
-                            showApplyButton = viewModel.distributor.supportsDirectApkInstall && state.isPackInstalled,
-                            onPrimaryClick = viewModel::runPrimaryDistributionAction,
-                            onGuideClick = { viewModel.setShowApplyGuide(true) },
-                        )
+                                supportsDirectApkInstall = viewModel.distributor.supportsDirectApkInstall,
+                                fullActionDescription = viewModel.distributor.primaryButtonLabel(
+                                    appCount = state.apps.size,
+                                    isPackInstalled = state.isPackInstalled,
+                                ),
+                                isBuilding = state.isBuilding,
+                                buildStatusText = state.buildStatusText ?: viewModel.distributor.buildTitleFallback(),
+                                buildProgress = state.buildProgressFraction,
+                                showApplyButton = viewModel.distributor.supportsDirectApkInstall && state.isPackInstalled,
+                                onPrimaryClick = viewModel::runPrimaryDistributionAction,
+                                onGuideClick = { viewModel.setShowApplyGuide(true) },
+                            )
+                        }
                     }
                 }
             }
@@ -796,6 +822,7 @@ private fun StudioHeader(
     canExportZip: Boolean,
     onRefresh: () -> Unit,
     onExportZip: () -> Unit,
+    onOpenGitHub: () -> Unit,
     onShowGuide: () -> Unit,
 ) {
     Row(
@@ -807,32 +834,64 @@ private fun StudioHeader(
     ) {
         Column(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(1.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            Text(
-                text = "ICONSMITH",
-                style = BrandWordmarkStyle,
-                color = InkPrimary,
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = "ICONSMITH",
+                    style = BrandWordmarkStyle,
+                    color = InkPrimary,
+                )
+                Box(
+                    modifier = Modifier
+                        .size(5.dp)
+                        .clip(CircleShape)
+                        .background(StudioAccentRed),
+                )
+            }
 
             val summaryText = when {
                 isLoadingApps -> "Loading apps..."
                 else -> buildString {
                     append("$appCount apps")
-                    append(" - ")
+                    append(" · ")
                     append(if (isPackInstalled) "Pack installed" else "Ready to build")
                     if (overrideCount > 0) {
-                        append(" - $overrideCount edited")
+                        append(" · $overrideCount edited")
                     }
                 }
             }
-            Text(
-                text = summaryText,
-                style = MaterialTheme.typography.bodySmall,
-                color = if (isPackInstalled) StatusGreen else InkSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+            val dotColor by animateColorAsState(
+                targetValue = if (isPackInstalled) StatusGreen else InkMuted,
+                animationSpec = StudioMotion.ColorSpec,
+                label = "header_status_dot",
             )
+            val textColor by animateColorAsState(
+                targetValue = if (isPackInstalled) StatusGreen else InkSecondary,
+                animationSpec = StudioMotion.ColorSpec,
+                label = "header_status_text",
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(dotColor),
+                )
+                Text(
+                    text = summaryText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = textColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
 
         Row(
@@ -843,6 +902,7 @@ private fun StudioHeader(
                 icon = StudioIcons.Refresh,
                 contentDescription = "Refresh apps",
                 enabled = !isLoadingApps,
+                spinning = isLoadingApps,
                 onClick = onRefresh,
             )
             HeaderTonalIconButton(
@@ -850,6 +910,12 @@ private fun StudioHeader(
                 contentDescription = "Export ZIP bundle",
                 enabled = canExportZip,
                 onClick = onExportZip,
+            )
+            HeaderTonalIconButton(
+                icon = StudioIcons.GitHub,
+                contentDescription = stringResource(R.string.open_github_cd),
+                enabled = true,
+                onClick = onOpenGitHub,
             )
             HeaderTonalIconButton(
                 icon = StudioIcons.HelpOutline,
@@ -866,16 +932,33 @@ private fun HeaderTonalIconButton(
     icon: ImageVector,
     contentDescription: String,
     enabled: Boolean,
+    spinning: Boolean = false,
     onClick: () -> Unit,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
+    val spinDeg = if (spinning) {
+        val transition = rememberInfiniteTransition(label = "header_refresh_spin")
+        val value by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(900, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "header_refresh_angle",
+        )
+        value
+    } else {
+        0f
+    }
+
     FilledTonalIconButton(
         onClick = onClick,
         enabled = enabled,
         interactionSource = interactionSource,
         modifier = Modifier
-            .size(40.dp)
-            .bouncyPress(interactionSource, enabled = enabled, pressedScale = 0.90f),
+            .size(38.dp)
+            .bouncyPress(interactionSource, enabled = enabled, pressedScale = 0.88f),
         colors = IconButtonDefaults.filledTonalIconButtonColors(
             containerColor = SurfaceContainer,
             contentColor = InkPrimary,
@@ -886,7 +969,9 @@ private fun HeaderTonalIconButton(
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
-            modifier = Modifier.size(19.dp),
+            modifier = Modifier
+                .size(18.dp)
+                .graphicsLayer { rotationZ = spinDeg },
         )
     }
 }
@@ -903,10 +988,16 @@ private fun AmoledSearchPill(
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
         label = "SearchPillSurface",
     )
+    val pillBorder by animateColorAsState(
+        targetValue = if (isFocused) StudioAccentRed.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.07f),
+        animationSpec = StudioMotion.ColorSpec,
+        label = "SearchPillBorder",
+    )
 
     Surface(
         color = pillColor,
         shape = RoundedCornerShape(999.dp),
+        border = BorderStroke(1.dp, pillBorder),
         modifier = modifier
             .fillMaxWidth()
             .height(46.dp),
@@ -947,7 +1038,11 @@ private fun AmoledSearchPill(
                         .onFocusChanged { isFocused = it.isFocused },
                 )
             }
-            if (query.isNotEmpty()) {
+            AnimatedVisibility(
+                visible = query.isNotEmpty(),
+                enter = scaleIn(StudioMotion.ExpressiveSpring) + fadeIn(tween(140)),
+                exit = scaleOut(tween(100)) + fadeOut(tween(100)),
+            ) {
                 val clearInteraction = remember { MutableInteractionSource() }
                 IconButton(
                     onClick = { onQueryChange("") },
@@ -966,6 +1061,12 @@ private fun AmoledSearchPill(
             }
         }
     }
+}
+
+private enum class IconsContentState {
+    LOADING,
+    EMPTY,
+    GRID,
 }
 
 @Composable
@@ -1005,86 +1106,99 @@ private fun IconsTabView(
 ) {
     val filterScrollState = rememberScrollState()
     Column(modifier = Modifier.fillMaxSize()) {
-        if (selectionMode) {
-            Surface(
-                color = StudioAccentRedTint,
-                shape = RoundedCornerShape(16.dp),
-                border = BorderStroke(1.dp, StudioAccentRed.copy(alpha = 0.45f)),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-            ) {
+        AnimatedContent(
+            targetState = selectionMode,
+            transitionSpec = {
+                (fadeIn(tween(170)) + expandVertically(StudioMotion.SpatialSizeSpring)) togetherWith
+                    (fadeOut(tween(120)) + shrinkVertically(StudioMotion.SpatialSizeSpring))
+            },
+            label = "icons_header_mode",
+        ) { isSelecting ->
+            if (isSelecting) {
+                Surface(
+                    color = StudioAccentRedTint,
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(1.dp, StudioAccentRed.copy(alpha = 0.45f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = "Pick icons to inspect — $selectedCount selected",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = InkPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        IconButton(
+                            onClick = onExitDiagnosticSelection,
+                            modifier = Modifier.size(32.dp),
+                        ) {
+                            Icon(
+                                imageVector = StudioIcons.Close,
+                                contentDescription = "Exit selection",
+                                tint = InkPrimary,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    }
+                }
+            } else {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                        .softHorizontalEdgeFade(scrollState = filterScrollState, fadeWidth = 10.dp)
+                        .horizontalScroll(filterScrollState)
+                        .padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Text(
-                        text = "Pick icons to inspect — $selectedCount selected",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = InkPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
+                    StudioFilterChip(
+                        label = stringResource(R.string.filter_all),
+                        selected = !showOverridesOnly,
+                        useRedAccent = false,
+                        onClick = onToggleAll,
                     )
-                    IconButton(
-                        onClick = onExitDiagnosticSelection,
-                        modifier = Modifier.size(32.dp),
-                    ) {
-                        Icon(
-                            imageVector = StudioIcons.Close,
-                            contentDescription = "Exit selection",
-                            tint = InkPrimary,
-                            modifier = Modifier.size(16.dp),
+                    StudioFilterChip(
+                        label = stringResource(R.string.filter_edited, overrideCount),
+                        selected = showOverridesOnly,
+                        useRedAccent = false,
+                        onClick = onToggleEdited,
+                    )
+                    StudioFilterChip(
+                        label = stringResource(R.string.filter_compare),
+                        selected = showOriginalBadge,
+                        useRedAccent = true,
+                        leadingIcon = StudioIcons.Compare,
+                        onClick = onToggleCompare,
+                    )
+                    IconStyleMode.entries.forEach { mode ->
+                        StudioFilterChip(
+                            label = mode.displayName,
+                            selected = activeMode == mode,
+                            useRedAccent = true,
+                            onClick = { onSelectMode(mode) },
                         )
                     }
-                }
-            }
-        } else {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .softHorizontalEdgeFade(scrollState = filterScrollState, fadeWidth = 10.dp)
-                    .horizontalScroll(filterScrollState)
-                    .padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                StudioFilterChip(
-                    label = stringResource(R.string.filter_all),
-                    selected = !showOverridesOnly,
-                    useRedAccent = false,
-                    onClick = onToggleAll,
-                )
-                StudioFilterChip(
-                    label = stringResource(R.string.filter_edited, overrideCount),
-                    selected = showOverridesOnly,
-                    useRedAccent = false,
-                    onClick = onToggleEdited,
-                )
-                StudioFilterChip(
-                    label = stringResource(R.string.filter_compare),
-                    selected = showOriginalBadge,
-                    useRedAccent = true,
-                    leadingIcon = StudioIcons.Compare,
-                    onClick = onToggleCompare,
-                )
-                IconStyleMode.entries.forEach { mode ->
-                    StudioFilterChip(
-                        label = mode.displayName,
-                        selected = activeMode == mode,
-                        useRedAccent = true,
-                        onClick = { onSelectMode(mode) },
-                    )
                 }
             }
         }
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        if (newAppsNotInPackCount > 0 && !newAppsBannerDismissed && !selectionMode) {
+        AnimatedVisibility(
+            visible = newAppsNotInPackCount > 0 && !newAppsBannerDismissed && !selectionMode,
+            enter = expandVertically(StudioMotion.SpatialSizeSpring) + fadeIn(tween(180)),
+            exit = shrinkVertically(StudioMotion.SpatialSizeSpring) + fadeOut(tween(130)),
+        ) {
             Surface(
                 color = StudioAccentRedTint,
                 shape = RoundedCornerShape(16.dp),
@@ -1134,147 +1248,162 @@ private fun IconsTabView(
             }
         }
 
-        when {
-            isLoadingApps -> {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(bottom = bottomClearance),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        CircularProgressIndicator(
-                            color = StudioAccentRed,
-                            trackColor = SurfaceContainer,
-                            strokeWidth = 3.dp,
-                        )
-                        Text(
-                            text = stringResource(R.string.loading_apps),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = InkSecondary,
-                        )
-                    }
-                }
-            }
+        val contentState = when {
+            isLoadingApps -> IconsContentState.LOADING
+            displayedApps.isEmpty() -> IconsContentState.EMPTY
+            else -> IconsContentState.GRID
+        }
 
-            displayedApps.isEmpty() -> {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 16.dp)
-                        .padding(bottom = bottomClearance),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Surface(
-                        color = SurfaceLow,
-                        shape = RoundedCornerShape(24.dp),
-                        modifier = Modifier.fillMaxWidth(),
+        AnimatedContent(
+            targetState = contentState,
+            transitionSpec = {
+                fadeIn(tween(190, easing = FastOutSlowInEasing)) togetherWith fadeOut(tween(120))
+            },
+            label = "icons_content_state",
+        ) { stateKind ->
+            when (stateKind) {
+                IconsContentState.LOADING -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(bottom = bottomClearance),
+                        contentAlignment = Alignment.Center,
                     ) {
                         Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 24.dp, vertical = 24.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            val showingEmptyOverrides = showOverridesOnly && overrideCount == 0
-                            Text(
-                                text = when {
-                                    showingEmptyOverrides -> stringResource(R.string.empty_edited_title)
-                                    allAppsCount == 0 -> stringResource(R.string.empty_no_apps_title)
-                                    else -> stringResource(R.string.empty_no_match_title)
-                                },
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = InkPrimary,
-                                textAlign = TextAlign.Center,
+                            CircularProgressIndicator(
+                                color = StudioAccentRed,
+                                trackColor = SurfaceContainer,
+                                strokeWidth = 3.dp,
                             )
                             Text(
-                                text = when {
-                                    showingEmptyOverrides -> stringResource(R.string.empty_edited_body)
-                                    searchQuery.isNotBlank() -> stringResource(R.string.empty_search_body)
-                                    else -> stringResource(R.string.empty_refresh_body)
-                                },
-                                style = MaterialTheme.typography.bodySmall,
+                                text = stringResource(R.string.loading_apps),
+                                style = MaterialTheme.typography.bodyMedium,
                                 color = InkSecondary,
-                                textAlign = TextAlign.Center,
                             )
-                            Spacer(modifier = Modifier.height(6.dp))
-                            val clearInteraction = remember { MutableInteractionSource() }
-                            FilledTonalButton(
-                                onClick = onClearFilters,
-                                interactionSource = clearInteraction,
-                                shape = RoundedCornerShape(999.dp),
-                                contentPadding = PaddingValues(horizontal = 24.dp),
+                        }
+                    }
+                }
+
+                IconsContentState.EMPTY -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 16.dp)
+                            .padding(bottom = bottomClearance),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Surface(
+                            color = SurfaceLow,
+                            shape = RoundedCornerShape(24.dp),
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.06f)),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(
                                 modifier = Modifier
-                                    .height(52.dp)
-                                    .bouncyPress(clearInteraction, pressedScale = 0.94f),
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 24.dp, vertical = 24.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
+                                val showingEmptyOverrides = showOverridesOnly && overrideCount == 0
                                 Text(
-                                    text = if (showingEmptyOverrides) {
-                                        stringResource(R.string.action_show_all_apps)
-                                    } else {
-                                        stringResource(R.string.action_clear_filters)
+                                    text = when {
+                                        showingEmptyOverrides -> stringResource(R.string.empty_edited_title)
+                                        allAppsCount == 0 -> stringResource(R.string.empty_no_apps_title)
+                                        else -> stringResource(R.string.empty_no_match_title)
                                     },
-                                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 15.sp),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = InkPrimary,
+                                    textAlign = TextAlign.Center,
                                 )
+                                Text(
+                                    text = when {
+                                        showingEmptyOverrides -> stringResource(R.string.empty_edited_body)
+                                        searchQuery.isNotBlank() -> stringResource(R.string.empty_search_body)
+                                        else -> stringResource(R.string.empty_refresh_body)
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = InkSecondary,
+                                    textAlign = TextAlign.Center,
+                                )
+                                Spacer(modifier = Modifier.height(6.dp))
+                                val clearInteraction = remember { MutableInteractionSource() }
+                                FilledTonalButton(
+                                    onClick = onClearFilters,
+                                    interactionSource = clearInteraction,
+                                    shape = RoundedCornerShape(999.dp),
+                                    contentPadding = PaddingValues(horizontal = 24.dp),
+                                    modifier = Modifier
+                                        .height(52.dp)
+                                        .bouncyPress(clearInteraction, pressedScale = 0.94f),
+                                ) {
+                                    Text(
+                                        text = if (showingEmptyOverrides) {
+                                            stringResource(R.string.action_show_all_apps)
+                                        } else {
+                                            stringResource(R.string.action_clear_filters)
+                                        },
+                                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 15.sp),
+                                    )
+                                }
                             }
                         }
                     }
                 }
-            }
 
-            else -> {
-                LazyVerticalGrid(
-                    state = gridState,
-                    columns = AdaptiveMinColumns(minSize = 88.dp, minColumns = 4),
-                    contentPadding = PaddingValues(
-                        start = 16.dp,
-                        end = 16.dp,
-                        top = 4.dp,
-                        bottom = bottomClearance,
-                    ),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .softVerticalEdgeFade(topFade = 6.dp, bottomFade = 12.dp),
-                ) {
-                    items(
-                        items = displayedApps,
-                        key = { it.componentInfo },
-                    ) { app ->
-                        FloatingAppIconTile(
-                            app = app,
-                            config = configProvider(app),
-                            isOverridden = isOverriddenProvider(app),
-                            showOriginalBadge = showOriginalBadge,
-                            peekPreview = peekPreview,
-                            loadPreview = loadPreview,
-                            loadOriginalDrawable = loadOriginalDrawable,
-                            onClick = {
-                                if (selectionMode) {
-                                    onToggleDiagnosticApp(app)
-                                } else {
-                                    onInspectApp(app)
-                                }
-                            },
-                            onLongPress = {
-                                if (!selectionMode) {
-                                    onLongPressApp(app)
-                                }
-                            },
-                            selectionMode = selectionMode,
-                            isSelectedForDiagnostic = isSelectedForDiagnostic(app),
-                            modifier = Modifier.animateItem(
-                                fadeInSpec = tween(160, easing = FastOutSlowInEasing),
-                                placementSpec = spring(dampingRatio = 0.82f, stiffness = 540f),
-                                fadeOutSpec = tween(120),
-                            ),
-                        )
+                IconsContentState.GRID -> {
+                    LazyVerticalGrid(
+                        state = gridState,
+                        columns = AdaptiveMinColumns(minSize = 88.dp, minColumns = 4),
+                        contentPadding = PaddingValues(
+                            start = 16.dp,
+                            end = 16.dp,
+                            top = 4.dp,
+                            bottom = bottomClearance,
+                        ),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .softVerticalEdgeFade(topFade = 6.dp, bottomFade = 12.dp),
+                    ) {
+                        items(
+                            items = displayedApps,
+                            key = { it.componentInfo },
+                        ) { app ->
+                            FloatingAppIconTile(
+                                app = app,
+                                config = configProvider(app),
+                                isOverridden = isOverriddenProvider(app),
+                                showOriginalBadge = showOriginalBadge,
+                                peekPreview = peekPreview,
+                                loadPreview = loadPreview,
+                                loadOriginalDrawable = loadOriginalDrawable,
+                                onClick = {
+                                    if (selectionMode) {
+                                        onToggleDiagnosticApp(app)
+                                    } else {
+                                        onInspectApp(app)
+                                    }
+                                },
+                                onLongPress = {
+                                    if (!selectionMode) {
+                                        onLongPressApp(app)
+                                    }
+                                },
+                                selectionMode = selectionMode,
+                                isSelectedForDiagnostic = isSelectedForDiagnostic(app),
+                                modifier = Modifier.animateItem(
+                                    fadeInSpec = tween(170, easing = FastOutSlowInEasing),
+                                    placementSpec = StudioMotion.SpatialOffsetSpring,
+                                    fadeOutSpec = tween(120),
+                                ),
+                            )
+                        }
                     }
                 }
             }
@@ -1312,11 +1441,31 @@ private fun StudioFilterChip(
         label = "chip_icon_ink",
     )
 
+    val chipBorder by animateColorAsState(
+        targetValue = when {
+            selected && useRedAccent -> StudioAccentRed.copy(alpha = 0.55f)
+            selected -> InkPrimary.copy(alpha = 0.25f)
+            else -> Color.White.copy(alpha = 0.06f)
+        },
+        animationSpec = StudioMotion.ColorSpec,
+        label = "chip_border",
+    )
+    val chipScale by animateFloatAsState(
+        targetValue = if (selected) 1.03f else 1f,
+        animationSpec = StudioMotion.ExpressiveSpring,
+        label = "chip_scale",
+    )
+
     Surface(
         color = bg,
         shape = RoundedCornerShape(999.dp),
+        border = BorderStroke(1.dp, chipBorder),
         modifier = Modifier
             .height(42.dp)
+            .graphicsLayer {
+                scaleX = chipScale
+                scaleY = chipScale
+            }
             .bouncyPress(interactionSource, pressedScale = 0.93f)
             .clip(RoundedCornerShape(999.dp))
             .clickable(

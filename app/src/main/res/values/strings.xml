@@ -37,6 +37,10 @@
     <string name="source_glyph_title">Source glyph</string>
     <string name="source_glyph_original">Original</string>
     <string name="source_glyph_pick_image">Pick image</string>
+    <string name="source_glyph_custom_image">Custom image</string>
+    <string name="open_github_cd">Open IconSmith on GitHub</string>
+    <string name="github_card_title">Open source on GitHub</string>
+    <string name="github_card_subtitle">View source code, report issues, or download releases</string>
     <string name="presets_backup_title">Presets &amp; Backup</string>
     <string name="export_backup">Export Backup</string>
     <string name="import_backup">Import Backup</string>

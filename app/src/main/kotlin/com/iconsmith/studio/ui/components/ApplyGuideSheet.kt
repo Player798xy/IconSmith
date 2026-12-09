@@ -5,7 +5,18 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.widget.Toast
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
@@ -47,7 +58,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.util.Locale
@@ -55,6 +69,7 @@ import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.iconsmith.studio.R
 import com.iconsmith.studio.distribution.PackDistributor
 import com.iconsmith.studio.ui.theme.AmoledBlack
 import com.iconsmith.studio.ui.theme.HairlineDivider
@@ -139,13 +154,6 @@ fun ApplyGuideSheet(
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-
-    val steps = remember(distributor.supportsDirectApkInstall, selectedTarget) {
-        buildGuideSteps(
-            supportsDirectApkInstall = distributor.supportsDirectApkInstall,
-            target = selectedTarget,
-        )
     }
 
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -268,47 +276,72 @@ fun ApplyGuideSheet(
                 }
             }
 
-            steps.forEach { step ->
-                Surface(
-                    color = SurfaceContainer,
-                    shape = RoundedCornerShape(18.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(14.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.Top,
-                    ) {
+            AnimatedContent(
+                targetState = selectedTarget,
+                transitionSpec = {
+                    val dir = if (targetState.ordinal >= initialState.ordinal) 1 else -1
+                    (fadeIn(tween(190, easing = FastOutSlowInEasing)) +
+                        slideInHorizontally { dir * (it / 8) }) togetherWith
+                        (fadeOut(tween(120)) +
+                            slideOutHorizontally { -dir * (it / 10) })
+                },
+                label = "guide_steps_transition",
+            ) { target ->
+                val targetSteps = remember(distributor.supportsDirectApkInstall, target) {
+                    buildGuideSteps(
+                        supportsDirectApkInstall = distributor.supportsDirectApkInstall,
+                        target = target,
+                    )
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    targetSteps.forEach { step ->
                         Surface(
-                            color = SurfaceHigh,
-                            shape = CircleShape,
-                            modifier = Modifier.size(28.dp),
+                            color = SurfaceContainer,
+                            shape = RoundedCornerShape(18.dp),
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.06f)),
+                            modifier = Modifier.fillMaxWidth(),
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Text(
-                                    text = step.number,
-                                    style = TabularValueStyle,
-                                    color = InkPrimary,
-                                )
+                            Row(
+                                modifier = Modifier.padding(14.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalAlignment = Alignment.Top,
+                            ) {
+                                Surface(
+                                    color = SurfaceHigh,
+                                    shape = CircleShape,
+                                    modifier = Modifier.size(28.dp),
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text(
+                                            text = step.number,
+                                            style = TabularValueStyle,
+                                            color = InkPrimary,
+                                        )
+                                    }
+                                }
+                                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Text(
+                                        text = step.title,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = InkPrimary,
+                                    )
+                                    Text(
+                                        text = step.description,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = InkSecondary,
+                                    )
+                                }
                             }
-                        }
-                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text(
-                                text = step.title,
-                                style = MaterialTheme.typography.titleSmall,
-                                color = InkPrimary,
-                            )
-                            Text(
-                                text = step.description,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = InkSecondary,
-                            )
                         }
                     }
                 }
             }
 
-            if (selectedTarget == ApplyGuideTarget.SAMSUNG) {
+            AnimatedVisibility(
+                visible = selectedTarget == ApplyGuideTarget.SAMSUNG,
+                enter = expandVertically(StudioMotion.SpatialSizeSpring) + fadeIn(tween(180)),
+                exit = shrinkVertically(StudioMotion.SpatialSizeSpring) + fadeOut(tween(130)),
+            ) {
                 MaterialSwitchRow(
                     title = "Samsung Theme Park preset",
                     subtitle = "Full bleed without double borders",
@@ -322,6 +355,7 @@ fun ApplyGuideSheet(
                 Surface(
                     color = SurfaceContainer,
                     shape = RoundedCornerShape(18.dp),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.06f)),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(
@@ -376,6 +410,70 @@ fun ApplyGuideSheet(
                             )
                         }
                     }
+                }
+            }
+
+            val githubInteraction = remember { MutableInteractionSource() }
+            Surface(
+                color = SurfaceContainer,
+                shape = RoundedCornerShape(18.dp),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.06f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .bouncyPress(githubInteraction, pressedScale = 0.97f)
+                    .clip(RoundedCornerShape(18.dp))
+                    .clickable(
+                        interactionSource = githubInteraction,
+                        indication = LocalIndication.current,
+                        onClick = { openExternalUrl(context, ICONSMITH_GITHUB_URL) },
+                    ),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Surface(
+                        color = SurfaceHigh,
+                        shape = CircleShape,
+                        modifier = Modifier.size(34.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = StudioIcons.GitHub,
+                                contentDescription = null,
+                                tint = InkPrimary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(1.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.github_card_title),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = InkPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = stringResource(R.string.github_card_subtitle),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = InkSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Icon(
+                        imageVector = StudioIcons.OpenInNew,
+                        contentDescription = stringResource(R.string.open_github_cd),
+                        tint = InkSecondary,
+                        modifier = Modifier.size(18.dp),
+                    )
                 }
             }
 

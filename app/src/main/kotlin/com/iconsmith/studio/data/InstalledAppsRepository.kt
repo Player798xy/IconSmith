@@ -744,6 +744,33 @@ class InstalledAppsRepository(private val context: Context) {
         return getOriginalDrawable(app)
     }
 
+    private fun extractGlyphForConfig(
+        drawable: Drawable,
+        config: IconStyleConfig,
+    ): IconStyleRenderer.GlyphExtractionResult {
+        val customId = config.customGlyphId?.trim()
+        return when {
+            customId?.startsWith(StudioGlyphLibrary.PREFIX_BUILTIN) == true ->
+                IconStyleRenderer.extractMonochromeAlphaResult(
+                    drawable = drawable,
+                    contrast = config.contrast,
+                    invertGlyph = config.invertGlyph,
+                )
+            customId?.startsWith(StudioGlyphLibrary.PREFIX_FILE) == true ->
+                IconStyleRenderer.extractCustomImageGlyphResult(
+                    drawable = drawable,
+                    contrast = config.contrast,
+                    invertGlyph = config.invertGlyph,
+                )
+            else ->
+                IconStyleRenderer.extractGlyphResult(
+                    drawable = drawable,
+                    contrast = config.contrast,
+                    invertGlyph = config.invertGlyph,
+                )
+        }
+    }
+
     private fun renderWithCachedExtraction(
         app: InstalledAppInfo,
         config: IconStyleConfig,
@@ -751,10 +778,9 @@ class InstalledAppsRepository(private val context: Context) {
     ): Bitmap? {
         val drawable = resolveSourceDrawable(app, config) ?: return null
         val key = "${app.componentInfo}|${config.contrast}|${config.invertGlyph}|${config.customGlyphId.orEmpty()}"
-        val extraction = extractionCache.get(key)?.toResult() ?: IconStyleRenderer.extractGlyphResult(
+        val extraction = extractionCache.get(key)?.toResult() ?: extractGlyphForConfig(
             drawable = drawable,
-            contrast = config.contrast,
-            invertGlyph = config.invertGlyph,
+            config = config,
         ).also { extractionCache.put(key, CachedGlyphExtraction.from(it)) }
         return IconStyleRenderer.composeIconBitmap(drawable, extraction, config, outputSize = size)
     }
@@ -772,10 +798,9 @@ class InstalledAppsRepository(private val context: Context) {
     ): Bitmap? {
         val drawable = resolveSourceDrawable(app, config) ?: return null
         val key = "${app.componentInfo}|${config.contrast}|${config.invertGlyph}|${config.customGlyphId.orEmpty()}"
-        val extraction = extractionCache.get(key)?.toResult() ?: IconStyleRenderer.extractGlyphResult(
+        val extraction = extractionCache.get(key)?.toResult() ?: extractGlyphForConfig(
             drawable = drawable,
-            contrast = config.contrast,
-            invertGlyph = config.invertGlyph,
+            config = config,
         )
         return IconStyleRenderer.composeIconBitmap(drawable, extraction, config, outputSize = size)
     }
@@ -1074,7 +1099,7 @@ class InstalledAppsRepository(private val context: Context) {
 
                             val cfg = perAppOverrides[app.componentInfo] ?: globalConfig
                             val drawable = try {
-                                getOriginalDrawable(app)
+                                resolveSourceDrawable(app, cfg)
                             } catch (t: Throwable) {
                                 val line = formatDiagnosticAppLine(
                                     index = globalIdx,
@@ -1109,10 +1134,9 @@ class InstalledAppsRepository(private val context: Context) {
 
                             val drawableSummary = describeDrawable(drawable)
                             try {
-                                val extraction = IconStyleRenderer.extractGlyphResult(
+                                val extraction = extractGlyphForConfig(
                                     drawable = drawable,
-                                    contrast = cfg.contrast,
-                                    invertGlyph = cfg.invertGlyph,
+                                    config = cfg,
                                 )
                                 val activeCount = extraction.mask.count { it > 0.15f }
                                 val activeRatio = activeCount.toFloat() / extraction.mask.size.coerceAtLeast(1)
@@ -1232,8 +1256,9 @@ class InstalledAppsRepository(private val context: Context) {
             return false
         }
         val drawable = resolveSourceDrawable(app, config) ?: return false
+        val extraction = extractGlyphForConfig(drawable, config)
         // Cap shortcut icon at 192px (~147 KB raw) to stay well below Binder's 1 MB IPC limit.
-        val bmp = IconStyleRenderer.renderIcon(drawable, config, SHORTCUT_ICON_SIZE)
+        val bmp = IconStyleRenderer.composeIconBitmap(drawable, extraction, config, outputSize = SHORTCUT_ICON_SIZE)
         val launchIntent = Intent(Intent.ACTION_MAIN).apply {
             addCategory(Intent.CATEGORY_LAUNCHER)
             component = ComponentName(app.packageName, app.activityName)

@@ -140,6 +140,103 @@ object IconStyleRenderer {
         invertGlyph: Boolean = false,
     ): FloatArray = extractGlyphResult(drawable, contrast, invertGlyph).mask
 
+    /**
+     * Direct alpha-channel extraction for known single-ink vector/glyph drawables so
+     * compact or high-fill symbols (like camera, mail, or folder silhouettes) never trigger
+     * plate subtraction.
+     */
+    internal fun extractMonochromeAlphaResult(
+        drawable: Drawable,
+        contrast: Float,
+        invertGlyph: Boolean = false,
+    ): GlyphExtractionResult {
+        val fullBmp = renderDrawableToBitmap(drawable, SAMPLE_SIZE)
+        val pixels = IntArray(SAMPLE_SIZE * SAMPLE_SIZE)
+        try {
+            fullBmp.getPixels(pixels, 0, SAMPLE_SIZE, 0, 0, SAMPLE_SIZE, SAMPLE_SIZE)
+        } finally {
+            fullBmp.recycle()
+        }
+        return extractMonochromeAlphaResultFromPixels(pixels, contrast, invertGlyph)
+    }
+
+    /**
+     * Extracts a user-imported image glyph while protecting flat monochrome transparent PNGs
+     * from being misclassified as solid backdrop plates.
+     */
+    internal fun extractCustomImageGlyphResult(
+        drawable: Drawable,
+        contrast: Float,
+        invertGlyph: Boolean = false,
+    ): GlyphExtractionResult {
+        val fullBmp = renderDrawableToBitmap(drawable, SAMPLE_SIZE)
+        val pixels = IntArray(SAMPLE_SIZE * SAMPLE_SIZE)
+        try {
+            fullBmp.getPixels(pixels, 0, SAMPLE_SIZE, 0, 0, SAMPLE_SIZE, SAMPLE_SIZE)
+        } finally {
+            fullBmp.recycle()
+        }
+
+        val count = pixels.size
+        val lumHist = IntArray(256)
+        val buckets = IntArray(512)
+        var opaqueCount = 0
+        for (c in pixels) {
+            val a255 = (c ushr 24) and 0xFF
+            if (a255 <= 110) continue
+            opaqueCount++
+            val r255 = (c ushr 16) and 0xFF
+            val g255 = (c ushr 8) and 0xFF
+            val b255 = c and 0xFF
+            val gInt = (0.30 * r255 + 0.59 * g255 + 0.11 * b255).toInt().coerceIn(0, 255)
+            lumHist[gInt]++
+            buckets[((r255 / 32) shl 6) or ((g255 / 32) shl 3) or (b255 / 32)]++
+        }
+
+        if (opaqueCount == 0) {
+            return GlyphExtractionResult(FloatArray(count))
+        }
+
+        val coverage = opaqueCount.toFloat() / count
+        val cornerClearCount = (if (((pixels[0] ushr 24) and 0xFF) <= 90) 1 else 0) +
+            (if (((pixels[SAMPLE_SIZE - 1] ushr 24) and 0xFF) <= 90) 1 else 0) +
+            (if (((pixels[(SAMPLE_SIZE - 1) * SAMPLE_SIZE] ushr 24) and 0xFF) <= 90) 1 else 0) +
+            (if (((pixels[count - 1] ushr 24) and 0xFF) <= 90) 1 else 0)
+        val hasTransparentMargins = cornerClearCount >= 3 || coverage < 0.90f
+
+        val lumP10 = percentileUnitFromHist256(lumHist, opaqueCount, 0.10f)
+        val lumP92 = percentileUnitFromHist256(lumHist, opaqueCount, 0.92f)
+        var richBuckets = 0
+        val bucketMin = max(4, opaqueCount / 160)
+        for (b in buckets) {
+            if (b >= bucketMin) richBuckets++
+        }
+
+        if (hasTransparentMargins && (lumP92 - lumP10) < 0.14f && richBuckets <= 3) {
+            return extractMonochromeAlphaResultFromPixels(pixels, contrast, invertGlyph)
+        }
+
+        return extractGlyphResultFromPixels(
+            pixels = pixels,
+            w = SAMPLE_SIZE,
+            h = SAMPLE_SIZE,
+            contrast = contrast,
+            invertGlyph = invertGlyph,
+            isAdaptiveForeground = false,
+        )
+    }
+
+    private fun extractMonochromeAlphaResultFromPixels(
+        pixels: IntArray,
+        contrast: Float,
+        invertGlyph: Boolean,
+    ): GlyphExtractionResult {
+        val rawAlpha = FloatArray(pixels.size) { i -> ((pixels[i] ushr 24) and 0xFF) / 255f }
+        val normalized = applyTonalContrast(rawAlpha, contrast, isContinuousScene = false)
+        val oriented = if (invertGlyph) invertActiveRegion(normalized, SAMPLE_SIZE, SAMPLE_SIZE) else normalized
+        return GlyphExtractionResult(mask = oriented, isContinuousScene = false)
+    }
+
     internal fun extractGlyphResult(
         drawable: Drawable,
         contrast: Float,

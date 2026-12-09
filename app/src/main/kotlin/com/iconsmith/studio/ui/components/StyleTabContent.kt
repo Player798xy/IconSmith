@@ -3,8 +3,10 @@ package com.iconsmith.studio.ui.components
 import android.graphics.Bitmap
 import android.graphics.drawable.Drawable
 import android.os.Build
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -13,6 +15,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.LocalIndication
@@ -202,6 +206,7 @@ fun StyleTabContent(
                                 .weight(1f)
                                 .height(40.dp),
                             shape = RoundedCornerShape(999.dp),
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.06f)),
                             contentPadding = PaddingValues(horizontal = 12.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = SurfaceContainer,
@@ -220,6 +225,7 @@ fun StyleTabContent(
                                 .weight(1f)
                                 .height(40.dp),
                             shape = RoundedCornerShape(999.dp),
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.06f)),
                             contentPadding = PaddingValues(horizontal = 12.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = SurfaceContainer,
@@ -245,8 +251,10 @@ fun StyleTabContent(
                     accentRed = true,
                 )
 
-                androidx.compose.animation.AnimatedVisibility(
+                AnimatedVisibility(
                     visible = config.mode == IconStyleMode.GLYPH_OUTLINE,
+                    enter = expandVertically(StudioMotion.SpatialSizeSpring) + fadeIn(tween(180)),
+                    exit = shrinkVertically(StudioMotion.SpatialSizeSpring) + fadeOut(tween(130)),
                 ) {
                     Column {
                         Spacer(modifier = Modifier.height(10.dp))
@@ -260,9 +268,11 @@ fun StyleTabContent(
                     }
                 }
 
-                androidx.compose.animation.AnimatedVisibility(
+                AnimatedVisibility(
                     visible = config.mode == IconStyleMode.MONOCHROME ||
                         (config.mode == IconStyleMode.GLYPH_OUTLINE && config.glyphLineClassicFallback),
+                    enter = expandVertically(StudioMotion.SpatialSizeSpring) + fadeIn(tween(180)),
+                    exit = shrinkVertically(StudioMotion.SpatialSizeSpring) + fadeOut(tween(130)),
                 ) {
                     Column {
                         Spacer(modifier = Modifier.height(10.dp))
@@ -336,11 +346,16 @@ fun StyleTabContent(
             AmoledSectionCard(
                 title = "Adjustments",
                 trailing = {
-                    if (config != IconStyleConfig()) {
+                    AnimatedVisibility(
+                        visible = config != IconStyleConfig(),
+                        enter = scaleIn(StudioMotion.ExpressiveSpring) + fadeIn(tween(160)),
+                        exit = scaleOut(tween(110)) + fadeOut(tween(110)),
+                    ) {
                         val resetInteraction = remember { MutableInteractionSource() }
                         Surface(
                             color = SurfaceContainer,
                             shape = RoundedCornerShape(999.dp),
+                            border = BorderStroke(1.dp, StudioAccentRed.copy(alpha = 0.30f)),
                             modifier = Modifier
                                 .height(38.dp)
                                 .bouncyPress(resetInteraction, pressedScale = 0.92f)
@@ -460,6 +475,7 @@ fun StyleTabContent(
                             Surface(
                                 color = SurfaceContainer,
                                 shape = RoundedCornerShape(999.dp),
+                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.06f)),
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(999.dp))
                                     .clickable { onApplyPreset(preset) },
@@ -512,6 +528,7 @@ fun StyleTabContent(
                             .weight(1f)
                             .height(46.dp),
                         shape = RoundedCornerShape(999.dp),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.06f)),
                         contentPadding = PaddingValues(horizontal = 12.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = SurfaceContainer,
@@ -536,6 +553,7 @@ fun StyleTabContent(
                             .weight(1f)
                             .height(46.dp),
                         shape = RoundedCornerShape(999.dp),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.06f)),
                         contentPadding = PaddingValues(horizontal = 12.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = SurfaceContainer,
@@ -833,83 +851,99 @@ private fun StyleLivePreviewRow(
                 }
 
                 else -> {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        previewApps.forEach { app ->
-                            val interactionSource = remember(app.componentInfo) { MutableInteractionSource() }
-                            val styledBitmap = rememberRenderedIconBitmap(
-                                app = app,
-                                config = config,
-                                peekPreview = peekPreview,
-                                loadPreview = loadPreview,
-                            )
-                            val origBitmap = rememberOriginalThumbBitmap(
-                                app = app,
-                                enabled = compareOriginal,
-                                sizePx = 96,
-                                loadOriginalDrawable = loadOriginalDrawable,
-                            )
-
-                            Column(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .bouncyPress(interactionSource, pressedScale = 0.92f)
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .clickable(
-                                        interactionSource = interactionSource,
-                                        indication = LocalIndication.current,
-                                        onClick = { onInspectApp(app) },
-                                    )
-                                    .padding(vertical = 2.dp, horizontal = 2.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                            ) {
-                                Box(
-                                    modifier = Modifier.size(50.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    RenderedIconStage(
-                                        bitmap = styledBitmap,
-                                        contentDescription = app.label,
-                                        placeholderSize = 42.dp,
-                                        modifier = Modifier.fillMaxSize(),
-                                    )
-
-                                    androidx.compose.animation.AnimatedVisibility(
-                                        visible = origBitmap != null,
-                                        enter = scaleIn(animationSpec = spring(dampingRatio = 0.70f, stiffness = 700f)) + fadeIn(tween(120)),
-                                        exit = scaleOut(animationSpec = tween(100)) + fadeOut(tween(100)),
-                                        modifier = Modifier.align(Alignment.BottomEnd),
-                                    ) {
-                                        val thumb = origBitmap?.takeUnless { it.isRecycled }
-                                        if (thumb != null) {
-                                            Image(
-                                                bitmap = thumb.asImageBitmap(),
-                                                contentDescription = null,
-                                                filterQuality = FilterQuality.High,
-                                                modifier = Modifier
-                                                    .size(18.dp)
-                                                    .clip(CircleShape)
-                                                    .border(1.5.dp, ringColor, CircleShape),
-                                            )
-                                        }
-                                    }
-                                }
-                                Spacer(modifier = Modifier.height(3.dp))
-                                Text(
-                                    text = app.label,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Medium,
-                                    color = ink,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    textAlign = TextAlign.Center,
-                                )
+                    AnimatedContent(
+                        targetState = previewSeed,
+                        transitionSpec = {
+                            (fadeIn(tween(190, easing = FastOutSlowInEasing)) +
+                                scaleIn(initialScale = 0.94f, animationSpec = StudioMotion.ExpressiveSpring)) togetherWith
+                                (fadeOut(tween(110)) + scaleOut(targetScale = 0.96f))
+                        },
+                        label = "style_preview_shuffle",
+                    ) { seed ->
+                        val seededApps = remember(sampleApps, seed) {
+                            when {
+                                sampleApps.size <= 4 || seed == 0 -> sampleApps.take(4)
+                                else -> sampleApps.shuffled(kotlin.random.Random(seed)).take(4)
                             }
                         }
-                        repeat(4 - previewApps.size) {
-                            Spacer(modifier = Modifier.weight(1f))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            seededApps.forEach { app ->
+                                val interactionSource = remember(app.componentInfo) { MutableInteractionSource() }
+                                val styledBitmap = rememberRenderedIconBitmap(
+                                    app = app,
+                                    config = config,
+                                    peekPreview = peekPreview,
+                                    loadPreview = loadPreview,
+                                )
+                                val origBitmap = rememberOriginalThumbBitmap(
+                                    app = app,
+                                    enabled = compareOriginal,
+                                    sizePx = 96,
+                                    loadOriginalDrawable = loadOriginalDrawable,
+                                )
+
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .bouncyPress(interactionSource, pressedScale = 0.92f)
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .clickable(
+                                            interactionSource = interactionSource,
+                                            indication = LocalIndication.current,
+                                            onClick = { onInspectApp(app) },
+                                        )
+                                        .padding(vertical = 2.dp, horizontal = 2.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                ) {
+                                    Box(
+                                        modifier = Modifier.size(50.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        RenderedIconStage(
+                                            bitmap = styledBitmap,
+                                            contentDescription = app.label,
+                                            placeholderSize = 42.dp,
+                                            modifier = Modifier.fillMaxSize(),
+                                        )
+
+                                        androidx.compose.animation.AnimatedVisibility(
+                                            visible = origBitmap != null,
+                                            enter = scaleIn(animationSpec = StudioMotion.ExpressiveSpring) + fadeIn(tween(140)),
+                                            exit = scaleOut(animationSpec = tween(100)) + fadeOut(tween(100)),
+                                            modifier = Modifier.align(Alignment.BottomEnd),
+                                        ) {
+                                            val thumb = origBitmap?.takeUnless { it.isRecycled }
+                                            if (thumb != null) {
+                                                Image(
+                                                    bitmap = thumb.asImageBitmap(),
+                                                    contentDescription = null,
+                                                    filterQuality = FilterQuality.High,
+                                                    modifier = Modifier
+                                                        .size(18.dp)
+                                                        .clip(CircleShape)
+                                                        .border(1.5.dp, ringColor, CircleShape),
+                                                )
+                                            }
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.height(3.dp))
+                                    Text(
+                                        text = app.label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Medium,
+                                        color = ink,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        textAlign = TextAlign.Center,
+                                    )
+                                }
+                            }
+                            repeat(4 - seededApps.size) {
+                                Spacer(modifier = Modifier.weight(1f))
+                            }
                         }
                     }
                 }

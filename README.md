@@ -1,6 +1,6 @@
 # IconSmith (Beta)
 
-An on-device Android icon pack compiler and studio (`v1.8.0 Beta`) built with Kotlin and Jetpack Compose. Converts installed app icons into unified **Classic**, **Dot Matrix**, or **Glyph Line** packs locally on your phone — with no servers or accounts. Supports multi-slot icon packs, 31-day dynamic calendar icons, Material You wallpaper colors, custom source glyphs, bulk editing, incremental parallel builds, signature mismatch protection, and modular rendering architecture.
+An on-device Android icon pack compiler and studio (`v1.9.0 Beta`) built with Kotlin and Jetpack Compose. Converts installed app icons into unified **Classic**, **Dot Matrix**, or **Glyph Line** packs locally on your phone — with no servers or accounts. Supports a 48-icon categorized visual Source Glyph library, multi-slot icon packs, 31-day dynamic calendar icons, Material You wallpaper colors, fluid spring animations, in-app GitHub repository links, bulk editing, incremental parallel builds, signature mismatch protection, and modular rendering architecture.
 
 > **Beta Notice:** This project is vibecoded and currently in active beta — icon extraction, rendering quality, and launcher workflows will keep improving in upcoming updates.
 

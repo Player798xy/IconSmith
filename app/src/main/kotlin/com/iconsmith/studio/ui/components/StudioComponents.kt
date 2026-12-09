@@ -1,14 +1,22 @@
 package com.iconsmith.studio.ui.components
 
+import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.Drawable
-import androidx.compose.animation.Crossfade
+import android.widget.Toast
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -17,6 +25,10 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.core.net.toUri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -140,12 +152,28 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
+internal const val ICONSMITH_GITHUB_URL = "https://github.com/Player798xy/IconSmith"
+
+internal fun openExternalUrl(context: Context, url: String) {
+    try {
+        val intent = Intent(Intent.ACTION_VIEW, url.toUri()).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(intent)
+    } catch (_: Throwable) {
+        Toast.makeText(context, url, Toast.LENGTH_SHORT).show()
+    }
+}
+
 internal object StudioMotion {
-    val PressSpring = spring<Float>(dampingRatio = 0.72f, stiffness = 980f)
-    val PillSlideSpring = spring<Float>(dampingRatio = 0.82f, stiffness = 620f)
-    val ColorSpec = tween<Color>(durationMillis = 140, easing = FastOutSlowInEasing)
-    val ShapeMorphSpring = spring<Dp>(dampingRatio = 0.80f, stiffness = 580f)
-    val CrossfadeSpec = tween<Float>(durationMillis = 120, easing = FastOutSlowInEasing)
+    val PressSpring = spring<Float>(dampingRatio = 0.66f, stiffness = 920f)
+    val PillSlideSpring = spring<Float>(dampingRatio = 0.80f, stiffness = 560f)
+    val ExpressiveSpring = spring<Float>(dampingRatio = 0.76f, stiffness = 440f)
+    val SpatialSizeSpring = spring<IntSize>(dampingRatio = 0.82f, stiffness = 480f)
+    val SpatialOffsetSpring = spring<IntOffset>(dampingRatio = 0.82f, stiffness = 460f)
+    val ColorSpec = tween<Color>(durationMillis = 170, easing = FastOutSlowInEasing)
+    val ShapeMorphSpring = spring<Dp>(dampingRatio = 0.76f, stiffness = 520f)
+    val CrossfadeSpec = tween<Float>(durationMillis = 170, easing = FastOutSlowInEasing)
 }
 
 val LocalDragLockSetter = staticCompositionLocalOf<(Boolean) -> Unit> { {} }
@@ -249,10 +277,14 @@ fun RenderedIconStage(
     modifier: Modifier = Modifier,
 ) {
     val safeBitmap = bitmap?.takeUnless { it.isRecycled }
-    Crossfade(
+    AnimatedContent(
         targetState = safeBitmap,
-        animationSpec = StudioMotion.CrossfadeSpec,
-        label = "icon_stage_fade",
+        transitionSpec = {
+            (fadeIn(tween(170, easing = FastOutSlowInEasing)) +
+                scaleIn(initialScale = 0.90f, animationSpec = StudioMotion.ExpressiveSpring)) togetherWith
+                (fadeOut(tween(110)) + scaleOut(targetScale = 0.95f, animationSpec = tween(110)))
+        },
+        label = "icon_stage_transition",
         modifier = modifier,
     ) { current ->
         Box(
@@ -267,9 +299,20 @@ fun RenderedIconStage(
                     modifier = Modifier.fillMaxSize(),
                 )
             } else {
+                val pulse = rememberInfiniteTransition(label = "icon_placeholder_pulse")
+                val alpha by pulse.animateFloat(
+                    initialValue = 0.45f,
+                    targetValue = 0.92f,
+                    animationSpec = infiniteRepeatable(
+                        animation = tween(720, easing = FastOutSlowInEasing),
+                        repeatMode = RepeatMode.Reverse,
+                    ),
+                    label = "icon_placeholder_alpha",
+                )
                 Box(
                     modifier = Modifier
                         .size(placeholderSize)
+                        .graphicsLayer { this.alpha = alpha }
                         .clip(CircleShape)
                         .background(SurfaceContainer),
                 )
@@ -292,6 +335,7 @@ fun AmoledSectionCard(
         modifier = modifier.fillMaxWidth(),
         color = SurfaceLow,
         shape = RoundedCornerShape(24.dp),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.06f)),
     ) {
         Column(
             modifier = Modifier
@@ -338,6 +382,7 @@ fun <T> ConnectedSegmentBar(
         modifier = modifier.fillMaxWidth(),
         color = SurfaceContainer,
         shape = RoundedCornerShape(999.dp),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.06f)),
     ) {
         BoxWithConstraints(
             modifier = Modifier
@@ -553,6 +598,11 @@ fun MaterialSwitchRow(
         animationSpec = StudioMotion.ColorSpec,
         label = "switch_row_bg",
     )
+    val rowBorder by animateColorAsState(
+        targetValue = if (checked && accentRed) StudioAccentRed.copy(alpha = 0.36f) else Color.White.copy(alpha = 0.05f),
+        animationSpec = StudioMotion.ColorSpec,
+        label = "switch_row_border",
+    )
 
     Surface(
         modifier = modifier
@@ -571,6 +621,7 @@ fun MaterialSwitchRow(
             ),
         color = rowBg,
         shape = RoundedCornerShape(20.dp),
+        border = BorderStroke(1.dp, rowBorder),
     ) {
         Row(
             modifier = Modifier
@@ -649,6 +700,11 @@ fun FloatingAppIconTile(
         animationSpec = StudioMotion.ColorSpec,
         label = "tile_selection_bg",
     )
+    val iconStageScale by animateFloatAsState(
+        targetValue = if (selectionMode && isSelectedForDiagnostic) 0.90f else 1f,
+        animationSpec = StudioMotion.ExpressiveSpring,
+        label = "tile_stage_scale",
+    )
 
     Column(
         modifier = modifier
@@ -687,13 +743,18 @@ fun FloatingAppIconTile(
                 bitmap = renderedBitmap,
                 contentDescription = app.label,
                 placeholderSize = 54.dp,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        scaleX = iconStageScale
+                        scaleY = iconStageScale
+                    },
             )
 
             androidx.compose.animation.AnimatedVisibility(
                 visible = !selectionMode && originalThumb != null,
-                enter = scaleIn(animationSpec = spring(dampingRatio = 0.70f, stiffness = 700f)) + fadeIn(tween(120)),
-                exit = scaleOut(animationSpec = tween(100)) + fadeOut(tween(100)),
+                enter = scaleIn(animationSpec = StudioMotion.ExpressiveSpring) + fadeIn(tween(140)),
+                exit = scaleOut(animationSpec = tween(110)) + fadeOut(tween(110)),
                 modifier = Modifier.align(Alignment.BottomEnd),
             ) {
                 val thumb = originalThumb?.takeUnless { it.isRecycled }
@@ -710,7 +771,12 @@ fun FloatingAppIconTile(
                 }
             }
 
-            if (selectionMode) {
+            androidx.compose.animation.AnimatedVisibility(
+                visible = selectionMode,
+                enter = scaleIn(animationSpec = StudioMotion.ExpressiveSpring) + fadeIn(tween(140)),
+                exit = scaleOut(animationSpec = tween(110)) + fadeOut(tween(110)),
+                modifier = Modifier.align(Alignment.TopEnd),
+            ) {
                 val indicatorBg by animateColorAsState(
                     targetValue = if (isSelectedForDiagnostic) {
                         StudioAccentRed
@@ -722,7 +788,6 @@ fun FloatingAppIconTile(
                 )
                 Box(
                     modifier = Modifier
-                        .align(Alignment.TopEnd)
                         .size(22.dp)
                         .clip(CircleShape)
                         .background(indicatorBg)
@@ -735,7 +800,11 @@ fun FloatingAppIconTile(
                         ),
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (isSelectedForDiagnostic) {
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = isSelectedForDiagnostic,
+                        enter = scaleIn(animationSpec = StudioMotion.ExpressiveSpring) + fadeIn(tween(120)),
+                        exit = scaleOut(animationSpec = tween(90)) + fadeOut(tween(90)),
+                    ) {
                         Icon(
                             imageVector = StudioIcons.Check,
                             contentDescription = null,
@@ -749,14 +818,31 @@ fun FloatingAppIconTile(
 
         Spacer(modifier = Modifier.height(6.dp))
 
-        Text(
-            text = app.label,
-            style = MaterialTheme.typography.bodySmall,
-            color = InkPrimary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center,
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            AnimatedVisibility(
+                visible = isOverridden && !selectionMode,
+                enter = scaleIn(animationSpec = StudioMotion.ExpressiveSpring) + fadeIn(tween(140)),
+                exit = scaleOut(animationSpec = tween(100)) + fadeOut(tween(100)),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(5.dp)
+                        .clip(CircleShape)
+                        .background(StudioAccentRed),
+                )
+            }
+            Text(
+                text = app.label,
+                style = MaterialTheme.typography.bodySmall,
+                color = InkPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+            )
+        }
     }
 }
 
@@ -1022,9 +1108,16 @@ fun ColorCustomizationSection(
             }
 
             val swapInteraction = remember { MutableInteractionSource() }
+            var swapSpin by remember { mutableStateOf(false) }
+            val swapRotation by animateFloatAsState(
+                targetValue = if (swapSpin) 180f else 0f,
+                animationSpec = StudioMotion.ExpressiveSpring,
+                label = "swap_icon_rotation",
+            )
             Surface(
                 color = SurfaceContainer,
                 shape = RoundedCornerShape(999.dp),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.06f)),
                 modifier = Modifier
                     .height(34.dp)
                     .bouncyPress(swapInteraction, pressedScale = 0.92f)
@@ -1032,13 +1125,25 @@ fun ColorCustomizationSection(
                     .clickable(
                         interactionSource = swapInteraction,
                         indication = LocalIndication.current,
-                        onClick = onSwapColors,
+                        onClick = {
+                            swapSpin = !swapSpin
+                            onSwapColors()
+                        },
                     ),
             ) {
-                Box(
+                Row(
                     modifier = Modifier.padding(horizontal = 12.dp),
-                    contentAlignment = Alignment.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
+                    Icon(
+                        imageVector = StudioIcons.SwapHoriz,
+                        contentDescription = null,
+                        tint = InkSecondary,
+                        modifier = Modifier
+                            .size(15.dp)
+                            .graphicsLayer { rotationZ = swapRotation },
+                    )
                     Text(
                         text = "Swap",
                         style = MaterialTheme.typography.labelMedium,
@@ -1449,11 +1554,16 @@ private fun SolidSwatchCircle(
 ) {
     val isDark = IconColorMath.relativeLuminance(argb) < 0.14f
     val borderColor = if (isDark) Color.White.copy(alpha = 0.24f) else Color.Black.copy(alpha = 0.14f)
+    val animatedFill by animateColorAsState(
+        targetValue = Color(IconColorMath.opaque(argb)),
+        animationSpec = StudioMotion.ColorSpec,
+        label = "swatch_fill",
+    )
     Box(
         modifier = Modifier
             .size(size)
             .clip(CircleShape)
-            .background(Color(IconColorMath.opaque(argb)))
+            .background(animatedFill)
             .border(1.dp, borderColor, CircleShape),
     )
 }
